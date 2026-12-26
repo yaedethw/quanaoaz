@@ -9,6 +9,7 @@
   var progressLabel = document.getElementById('progress-label');
   var progressBar = document.getElementById('progress-bar');
   var downloadBtn = document.getElementById('download-btn');
+  var ocrOption = document.getElementById('ocr-option');
   var downloadUrl = null;
   var downloadName = 'tai-lieu.docx';
   var busy = false;
@@ -97,6 +98,91 @@
     return blocks;
   }
 
+  // --- OCR (Tesseract.js, tiếng Việt + tiếng Anh) ---
+  var ocrWorkerPromise = null;
+  var ocrProgressCtx = null; // {page, totalPages, basePct, spanPct}
+
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.onload = function () {
+        if (window.Tesseract) resolve(window.Tesseract);
+        else reject(new Error('ocr-lib-missing'));
+      };
+      s.onerror = function () { reject(new Error('ocr-lib-load-failed')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function getOcrWorker() {
+    if (!ocrWorkerPromise) {
+      ocrWorkerPromise = loadTesseract().then(function (Tesseract) {
+        return Tesseract.createWorker('vie+eng', 1, {
+          logger: function (m) {
+            if (!ocrProgressCtx) return;
+            var ctx = ocrProgressCtx;
+            if (m.status === 'recognizing text') {
+              var pct = ctx.basePct + Math.round((m.progress || 0) * ctx.spanPct);
+              setProgress(pct, 'Đang OCR trang ' + ctx.page + '/' + ctx.totalPages +
+                '… ' + Math.round((m.progress || 0) * 100) + '% · OCR lâu hơn chuyển thường, bạn chờ chút nhé');
+            } else if (m.status && /loading|initializing|downloading/i.test(m.status)) {
+              setProgress(ctx.basePct, 'Đang tải bộ OCR tiếng Việt… lần đầu sẽ lâu hơn một chút');
+            }
+          }
+        });
+      }).catch(function (err) {
+        ocrWorkerPromise = null;
+        var e = new Error('ocr-init-failed: ' + String((err && err.message) || err));
+        e.isOcrError = true;
+        throw e;
+      });
+    }
+    return ocrWorkerPromise;
+  }
+
+  async function renderPageCanvas(page) {
+    var base = page.getViewport({ scale: 1 });
+    var scale = Math.min(3, Math.max(2, 2000 / base.width));
+    var viewport = page.getViewport({ scale: scale });
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+    return canvas;
+  }
+
+  function ocrTextToBlocks(text) {
+    var paras = String(text || '')
+      .split(/\n\s*\n/)
+      .map(function (p) { return p.replace(/\s+/g, ' ').trim(); })
+      .filter(function (p) { return p.length > 1; });
+    return paras.map(function (p) { return { type: 'paragraph', text: p, bold: false }; });
+  }
+
+  async function ocrPage(page, pageNum, totalPages, basePct, spanPct) {
+    setProgress(basePct, 'Đang OCR trang ' + pageNum + '/' + totalPages + '… OCR lâu hơn chuyển thường, bạn chờ chút nhé');
+    var worker = await getOcrWorker();
+    var canvas = await renderPageCanvas(page);
+    ocrProgressCtx = { page: pageNum, totalPages: totalPages, basePct: basePct, spanPct: spanPct };
+    try {
+      var result = await worker.recognize(canvas);
+      return ocrTextToBlocks(result && result.data && result.data.text);
+    } catch (err) {
+      var e = new Error('ocr-recognize-failed: ' + String((err && err.message) || err));
+      e.isOcrError = true;
+      throw e;
+    } finally {
+      ocrProgressCtx = null;
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+
   function buildDocx(pagesBlocks) {
     var d = window.docx;
     var children = [];
@@ -149,19 +235,36 @@
       var buf = await file.arrayBuffer();
       var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
       fileInfo.textContent = 'Đã chọn: ' + file.name + ' (' + fmtSize(file.size) + ') · ' + pdf.numPages + ' trang';
+      var forceOcr = !!(ocrOption && ocrOption.checked);
       var pagesBlocks = [];
       var totalChars = 0;
+      var ocrPages = 0;
       for (var p = 1; p <= pdf.numPages; p++) {
         var page = await pdf.getPage(p);
         var tc = await page.getTextContent();
         var blocks = linesToBlocks(pageToLines(tc.items));
-        blocks.forEach(function (b) { totalChars += b.text.length; });
+        var pageChars = 0;
+        blocks.forEach(function (b) { pageChars += b.text.length; });
+        var basePct = 4 + Math.round(((p - 1) / pdf.numPages) * 86);
+        var spanPct = Math.max(1, Math.round(86 / pdf.numPages));
+        // Trang scan không có lớp chữ thì tự OCR; tick ô OCR thì OCR mọi trang.
+        if (forceOcr || pageChars < 20) {
+          var ocrBlocks = await ocrPage(page, p, pdf.numPages, basePct, spanPct);
+          var ocrChars = 0;
+          ocrBlocks.forEach(function (b) { ocrChars += b.text.length; });
+          if (ocrChars > pageChars) {
+            blocks = ocrBlocks;
+            pageChars = ocrChars;
+            ocrPages++;
+          }
+        }
+        totalChars += pageChars;
         pagesBlocks.push(blocks);
         setProgress(4 + Math.round((p / pdf.numPages) * 86),
           'Đang chuyển đổi… trang ' + p + '/' + pdf.numPages);
       }
       if (totalChars < 10) {
-        showError('PDF này không có chữ để đọc, có vẻ là PDF scan ảnh. OCR đang sắp có, bạn thử file PDF có chữ giúp mình nhé.');
+        showError('Mình chưa đọc được chữ nào trong PDF này, kể cả bằng OCR. Ảnh scan có thể quá mờ hoặc quá nhỏ, bạn thử file rõ hơn giúp mình nhé.');
         setProgress(0, 'Chưa chuyển được');
         return;
       }
@@ -170,10 +273,14 @@
       downloadUrl = URL.createObjectURL(blob);
       downloadName = file.name.replace(/\.pdf$/i, '') + '.docx';
       downloadBtn.disabled = false;
-      setProgress(100, 'Chuyển đổi xong · ' + pdf.numPages + ' trang');
+      setProgress(100, 'Chuyển đổi xong · ' + pdf.numPages + ' trang' +
+        (ocrPages ? ' · đã OCR ' + ocrPages + ' trang' : ''));
     } catch (err) {
+      if (window.console && console.error) console.error('pdf2word convert error:', err);
       var msg = String((err && err.message) || err || '');
-      if (/password/i.test(msg)) {
+      if (err && err.isOcrError) {
+        showError('OCR chưa chạy được bạn ạ, có thể do mạng chưa tải được bộ nhận diện tiếng Việt. Bạn kiểm tra mạng rồi thử lại giúp mình nhé.');
+      } else if (/password/i.test(msg)) {
         showError('PDF này có mật khẩu nên mình chưa mở được bạn ạ.');
       } else {
         showError('Mình chưa đọc được file PDF này, file có thể bị hỏng. Bạn thử file khác giúp mình nhé.');
