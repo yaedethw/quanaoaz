@@ -3,194 +3,75 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>QUANAOAZ — Nắng, cát &amp; linen</title>
-<meta name="description" content="QUANAOAZ — thời trang resort mùa hè: set linen, đầm maxi, sơ mi biển, mũ cói, quần ống rộng.">
+<title>QUANAOAZ — Chuyển PDF sang Word</title>
+<meta name="description" content="Chuyển file PDF sang Word .docx ngay trong trình duyệt tại QUANAOAZ, không tải file lên máy chủ.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/pdf2word.css?v=1">
 </head>
 <body>
-
-<header class="topbar" id="topbar">
-  <a class="logo" href="#">QUANAOAZ</a>
-  <nav class="menu" id="menu">
-    <a href="#" class="active">TRANG CHỦ</a>
-    <a href="#san-pham">NAM</a>
-    <a href="#san-pham">NỮ</a>
-    <a href="#san-pham">UNISEX</a>
-    <a href="#san-pham" class="sale">SALE</a>
+<header class="p2w-header">
+  <a class="p2w-logo" href="./"><span class="p2w-logo-badge">W</span> QUANAOAZ <span class="p2w-logo-sub">PDF2WORD</span></a>
+  <nav class="p2w-nav">
+    <a href="./">Trang chủ</a>
+    <a href="./" class="active">Chuyển đổi</a>
+    <a href="#huong-dan">Hướng dẫn</a>
   </nav>
-  <div class="actions">
-    <button class="action-btn" id="search-btn" type="button">TÌM KIẾM</button>
-    <button class="action-btn" id="cart-btn" type="button">GIỎ HÀNG (<span id="cart-count">0</span>)</button>
-    <button class="action-btn" id="account-btn" type="button">TÀI KHOẢN</button>
-    <button class="burger" id="burger" type="button" aria-label="Mở menu">☰</button>
-  </div>
 </header>
 
-<div class="search-bar" id="search-bar">
-  <input type="search" id="search-input" placeholder="Tìm set linen, đầm maxi, sơ mi biển...">
-</div>
+<main class="p2w-main">
+  <section class="p2w-intro">
+    <h1>Từ PDF<br>thành Word,<br>đẹp như bản in.</h1>
+    <p class="p2w-lead">Chuyển tài liệu học tập, hợp đồng và báo cáo sang .docx để chỉnh sửa thoải mái, ngay trong trình duyệt của bạn.</p>
+    <ol class="p2w-steps" id="huong-dan">
+      <li><span>01</span> Thả file PDF</li>
+      <li><span>02</span> Chọn tùy chọn</li>
+      <li><span>03</span> Tải Word về</li>
+    </ol>
+  </section>
 
-<section class="hero">
-  <img class="hero-img" src="images/hero.jpg" alt="Thời trang linen mùa hè bên biển">
-  <div class="hero-shade"></div>
-  <div class="hero-content">
-    <p class="hero-eyebrow">MÙA HÈ BÊN BIỂN</p>
-    <h1>Nắng, cát &amp; linen</h1>
-    <a class="hero-cta" href="#san-pham">Mua đồ đi biển</a>
-  </div>
-</section>
+  <section class="p2w-card" aria-label="Công cụ chuyển PDF sang Word">
+    <h2>Bắt đầu chuyển đổi</h2>
 
-<main>
-  <section class="cats wrap">
-    <div class="chips" id="chips">
-      <button class="chip active" type="button" data-cat="all">Tất cả</button>
-      <button class="chip" type="button" data-cat="set-linen">Set linen</button>
-      <button class="chip" type="button" data-cat="dam-maxi">Đầm maxi</button>
-      <button class="chip" type="button" data-cat="so-mi-bien">Sơ mi biển</button>
-      <button class="chip" type="button" data-cat="mu-coi">Mũ cói</button>
-      <button class="chip" type="button" data-cat="quan-ong-rong">Quần ống rộng</button>
+    <div class="p2w-drop" id="drop-zone" tabindex="0" role="button" aria-label="Kéo thả hoặc chọn file PDF">
+      <div class="p2w-file-icons" aria-hidden="true">
+        <span class="file-icon pdf-icon">PDF</span>
+        <span class="file-arrow">→</span>
+        <span class="file-icon doc-icon">DOC</span>
+      </div>
+      <p class="p2w-drop-title">Kéo thả file PDF vào đây</p>
+      <p class="p2w-drop-sub">hoặc bấm nút bên dưới · tối đa 50 MB</p>
+      <button class="p2w-choose" id="choose-btn" type="button">Chọn file PDF</button>
+      <input type="file" id="file-input" accept="application/pdf,.pdf" hidden>
     </div>
-    <span class="ship-note">GIAO NHANH 2H &gt;</span>
-  </section>
 
-  <section class="products wrap" id="san-pham">
-    <article class="card" data-cat="set-linen" data-name="Set linen cát">
-      <div class="card-img"><img src="images/sp-set-linen-cat.jpg" alt="Set linen cát"><span class="badge">-22%</span></div>
-      <h3>Set linen cát</h3>
-      <p class="price">699.000đ <s>899.000đ</s></p>
-      <button class="buy" type="button">Thêm vào giỏ</button>
-    </article>
-    <article class="card" data-cat="so-mi-bien" data-name="Set sơ mi biển">
-      <div class="card-img"><img src="images/sp-set-so-mi-bien.jpg" alt="Set sơ mi biển"></div>
-      <h3>Set sơ mi biển</h3>
-      <p class="price">649.000đ</p>
-      <button class="buy" type="button">Thêm vào giỏ</button>
-    </article>
-    <article class="card" data-cat="set-linen quan-ong-rong" data-name="Set trắng tinh khôi">
-      <div class="card-img"><img src="images/sp-set-trang-tinh-khoi.jpg" alt="Set trắng tinh khôi"><span class="badge">-19%</span></div>
-      <h3>Set trắng tinh khôi</h3>
-      <p class="price">729.000đ <s>899.000đ</s></p>
-      <button class="buy" type="button">Thêm vào giỏ</button>
-    </article>
-    <article class="card" data-cat="dam-maxi mu-coi" data-name="Đầm linen mũ cói">
-      <div class="card-img"><img src="images/sp-dam-linen-mu-coi.jpg" alt="Đầm linen mũ cói"><span class="badge">-20%</span></div>
-      <h3>Đầm linen mũ cói</h3>
-      <p class="price">799.000đ <s>999.000đ</s></p>
-      <button class="buy" type="button">Thêm vào giỏ</button>
-    </article>
-    <p class="empty" id="empty" hidden>Chưa có sản phẩm nào trong mục này, bạn xem mục khác nhé.</p>
-  </section>
+    <p class="p2w-file-info" id="file-info" hidden></p>
+    <p class="p2w-error" id="error-box" role="alert" hidden></p>
 
-  <section class="collection wrap">
-    <div class="collection-img"><img src="images/collection.jpg" alt="Bộ sưu tập resort QUANAOAZ"></div>
-    <div class="collection-text">
-      <p class="eyebrow">BỘ SƯU TẬP RESORT</p>
-      <h2>Mặc nhẹ như gió biển</h2>
-      <p>Linen thoáng mát, gam màu cát và trắng tinh khôi — những set đồ sinh ra cho những ngày nắng, đi biển, đi cà phê hay dạo phố cuối tuần.</p>
-      <a class="btn-outline" href="#san-pham">Xem bộ sưu tập</a>
+    <div class="p2w-options-progress">
+      <div class="p2w-options">
+        <label class="p2w-option"><input type="checkbox" checked disabled> Giữ hình ảnh <em>sắp có</em></label>
+        <label class="p2w-option"><input type="checkbox" checked disabled> Giữ bảng biểu <em>sắp có</em></label>
+        <label class="p2w-option"><input type="checkbox" disabled> OCR PDF scan <em>sắp có</em></label>
+      </div>
+      <div class="p2w-progress-wrap">
+        <p class="p2w-progress-label" id="progress-label">Chưa chọn file</p>
+        <div class="p2w-progress"><div class="p2w-progress-bar" id="progress-bar"></div></div>
+      </div>
     </div>
-  </section>
 
-  <section class="services wrap">
-    <div class="service"><span class="service-icon">🚚</span><h4>Giao nhanh 2H</h4><p>Nội thành giao trong 2 giờ, toàn quốc 2–4 ngày.</p></div>
-    <div class="service"><span class="service-icon">↩️</span><h4>Đổi size dễ dàng</h4><p>Đổi size trong 7 ngày, còn nguyên tem mác.</p></div>
-    <div class="service"><span class="service-icon">💵</span><h4>Thanh toán linh hoạt</h4><p>COD, chuyển khoản hoặc ví điện tử.</p></div>
-    <div class="service"><span class="service-icon">💬</span><h4>Tư vấn chọn đồ</h4><p>Nhắn shop để được tư vấn size và phối đồ.</p></div>
+    <button class="p2w-download" id="download-btn" type="button" disabled>Tải file Word</button>
+    <p class="p2w-privacy">Xử lý trong trình duyệt, không lưu file. Bản đầu chuyển phần chữ trong PDF; giữ hình ảnh, bảng biểu và OCR đang làm tiếp.</p>
   </section>
 </main>
 
-<footer>
-  <div class="wrap footer-grid">
-    <div>
-      <p class="footer-logo">QUANAOAZ</p>
-      <p>Thời trang resort mùa hè — nắng, cát &amp; linen.</p>
-    </div>
-    <div>
-      <h5>DANH MỤC</h5>
-      <a href="#san-pham">Set linen</a><a href="#san-pham">Đầm maxi</a>
-      <a href="#san-pham">Sơ mi biển</a><a href="#san-pham">Mũ cói</a>
-    </div>
-    <div>
-      <h5>HỖ TRỢ</h5>
-      <a href="#">Hướng dẫn chọn size</a><a href="#">Đổi trả</a>
-      <a href="#">Vận chuyển</a><a href="#">Thanh toán</a>
-    </div>
-    <div>
-      <h5>LIÊN HỆ</h5>
-      <p>Nhắn tin cho shop để đặt hàng và tư vấn size nhé.</p>
-    </div>
-  </div>
-  <p class="copyright">© 2026 QUANAOAZ</p>
+<footer class="p2w-footer">
+  <p>© 2026 QUANAOAZ · Chuyển PDF sang Word ngay trong trình duyệt</p>
 </footer>
 
-<!-- Hộp đăng nhập / đăng ký QUANAOAZ CLUB -->
-<div class="auth-overlay" id="auth-overlay" hidden>
-  <div class="auth-brand-strip"><p>QUANAOAZ CLUB</p><span>Ưu đãi hội viên · Tích điểm · Đổi size 7 ngày</span></div>
-  <div class="auth-box" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-    <button class="auth-close" id="auth-close" type="button" aria-label="Đóng">×</button>
-    <p class="auth-logo">QUANAOAZ<span>CLUB</span></p>
-
-    <form id="auth-email-form" novalidate>
-      <h2 class="auth-title" id="auth-title">ĐĂNG NHẬP HOẶC<br>ĐĂNG KÝ</h2>
-      <p class="auth-benefit">Ưu đãi hội viên · Tích điểm · Đổi size 7 ngày</p>
-
-      <div class="auth-social">
-        <button type="button" class="social-btn social-google" data-provider="Google" aria-label="Đăng nhập bằng Google">G</button>
-        <button type="button" class="social-btn social-facebook" data-provider="Facebook" aria-label="Đăng nhập bằng Facebook">f</button>
-        <button type="button" class="social-btn social-apple" data-provider="Apple" aria-label="Đăng nhập bằng Apple">Apple</button>
-      </div>
-
-      <label class="auth-field">
-        <span>ĐỊA CHỈ EMAIL *</span>
-        <input type="email" id="auth-email" autocomplete="email" placeholder="ĐỊA CHỈ EMAIL *">
-      </label>
-      <p class="auth-error" id="auth-email-error" hidden></p>
-
-      <label class="auth-check">
-        <input type="checkbox" id="auth-age">
-        <span>Tôi trên 16 tuổi *</span>
-      </label>
-      <label class="auth-check">
-        <input type="checkbox" id="auth-terms">
-        <span>Đồng ý <u>Chính sách Bảo mật</u> &amp; <u>Điều khoản</u> QUANAOAZ CLUB *</span>
-      </label>
-      <label class="auth-check">
-        <input type="checkbox" id="auth-marketing">
-        <span>Đồng ý nhận quảng cáo, khuyến mại</span>
-      </label>
-      <label class="auth-check">
-        <input type="checkbox" id="auth-sharing">
-        <span>Đồng ý chia sẻ dữ liệu cá nhân theo chính sách</span>
-      </label>
-      <p class="auth-error" id="auth-check-error" hidden></p>
-      <p class="auth-notice" id="auth-notice" hidden></p>
-
-      <button class="auth-submit" type="submit">TIẾP TỤC</button>
-    </form>
-
-    <form id="auth-password-form" novalidate hidden>
-      <h2 class="auth-title">NHẬP MẬT KHẨU</h2>
-      <p class="auth-benefit">Bạn đang đăng nhập hoặc đăng ký bằng email<br><strong id="auth-email-shown"></strong></p>
-      <button class="auth-back" id="auth-back" type="button">← Quay lại sửa email</button>
-
-      <label class="auth-field auth-field-password">
-        <span>MẬT KHẨU *</span>
-        <input type="password" id="auth-password" autocomplete="current-password" placeholder="MẬT KHẨU *">
-        <button type="button" id="auth-toggle-password">Hiện</button>
-      </label>
-      <p class="auth-error" id="auth-password-error" hidden></p>
-      <p class="auth-notice" id="auth-password-notice" hidden></p>
-
-      <button class="auth-submit" type="submit">ĐĂNG NHẬP</button>
-      <p class="auth-forgot"><a href="#" id="auth-forgot">Quên mật khẩu?</a></p>
-    </form>
-  </div>
-</div>
-
-<div class="toast" id="toast"></div>
-<script src="js/main.js?v=3"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
+<script src="js/pdf2word.js?v=1"></script>
 </body>
 </html>
