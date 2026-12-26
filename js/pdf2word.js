@@ -7,25 +7,36 @@
   var fileInfo = document.getElementById('file-info');
   var errorBox = document.getElementById('error-box');
   var progressLabel = document.getElementById('progress-label');
+  var progressDetail = document.getElementById('progress-detail');
   var progressBar = document.getElementById('progress-bar');
   var downloadBtn = document.getElementById('download-btn');
+  var downloadList = document.getElementById('download-list');
   var ocrOption = document.getElementById('ocr-option');
   var imageOption = document.getElementById('image-option');
+  var tableOption = document.getElementById('table-option');
+  var cropOption = document.getElementById('crop-option');
+  var preprocessOption = document.getElementById('preprocess-option');
+  var mergeOption = document.getElementById('merge-option');
   var modeExact = document.getElementById('mode-exact');
   var modeText = document.getElementById('mode-text');
   var textOptions = document.getElementById('text-options');
-  var downloadUrl = null;
-  var downloadName = 'tai-lieu.docx';
+  var previewSection = document.getElementById('preview-section');
+  var previewBody = document.getElementById('preview-body');
+  var previewNote = document.getElementById('preview-note');
+  var results = [];
+  var previewUrls = [];
   var busy = false;
 
   if (window.pdfjsLib) {
     window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      window.P2W_PDF_WORKER ||
       'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   }
 
-  function setProgress(pct, label) {
+  function setProgress(pct, label, detail) {
     progressBar.style.width = Math.max(0, Math.min(100, pct)) + '%';
     if (label) progressLabel.textContent = label;
+    if (detail !== undefined && progressDetail) progressDetail.textContent = detail;
   }
   function showError(msg) {
     errorBox.textContent = msg;
@@ -35,6 +46,17 @@
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return (bytes / 1024 / 1024).toFixed(2) + ' MB';
+  }
+  function clearResults() {
+    results.forEach(function (r) { if (r.url) URL.revokeObjectURL(r.url); });
+    previewUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+    results = [];
+    previewUrls = [];
+    if (previewBody) previewBody.innerHTML = '';
+    if (previewSection) previewSection.hidden = true;
+    if (downloadList) { downloadList.innerHTML = ''; downloadList.hidden = true; }
+    downloadBtn.disabled = true;
+    downloadBtn.textContent = 'Tải file Word';
   }
 
   // Làm sạch một dòng: tách đáp án A. B. C. D. cho dễ đọc.
@@ -48,7 +70,7 @@
   }
 
   // Gom các mảnh chữ của một trang thành từng dòng theo tọa độ y/x.
-  // Khoảng trống ngang lớn (hai cột tiêu đề) thành dấu tab để giữ hai phía.
+  // Khoảng trống ngang lớn (hai cột tiêu đề, cột bảng) thành dấu tab để giữ các phía.
   function pageToLines(items) {
     var clean = items.filter(function (it) { return it.str && it.str.trim(); });
     clean.sort(function (a, b) {
@@ -99,9 +121,10 @@
   function splitMarkerLines(lines) {
     var out = [];
     lines.forEach(function (line) {
+      if (line.crop || line.garbage) { out.push(line); return; }
       var text = line.text
-        .replace(/\s+(KIỂM TRA\s)/, '\n$1')
-        .replace(/\s+(MÔN\s*:)/, '\n$1')
+        .replace(/\s+((?:KIỂM TRA|KIEM TRA)\s)/, '\n$1')
+        .replace(/\s+((?:MÔN|MON)\s*:)/, '\n$1')
         .replace(/\s+(Thời gian làm bài)/, '\n$1')
         .replace(/\s+(ĐỀ CHÍNH THỨC)/, '\n$1')
         .replace(/\s+(Mã đề\s*\d+)/, '\n$1');
@@ -117,13 +140,13 @@
         }
         rawParts.push(seg.slice(last));
       });
-      var parts = rawParts;
-      parts.forEach(function (part, i) {
-        var text = part.trim();
-        if (!text) return;
+      rawParts.forEach(function (part, i) {
+        var t = part.trim();
+        if (!t) return;
         out.push({
-          text: text, height: line.height, y: line.y - i * 0.01,
-          xMin: i === 0 ? line.xMin : 0, xMax: line.xMax, bold: line.bold
+          text: t, height: line.height, y: line.y - i * 0.01,
+          xMin: i === 0 ? line.xMin : 0, xMax: line.xMax, bold: line.bold,
+          note: line.note
         });
       });
     });
@@ -147,6 +170,11 @@
     var para = null;
     function flush() { if (para) { blocks.push(para); para = null; } }
     lines.forEach(function (line, idx) {
+      if (line.crop) {
+        flush();
+        blocks.push({ type: 'crop', crop: line.crop, y: line.y });
+        return;
+      }
       var centered = pageWidth && line.xMin > pageWidth * 0.2 &&
         line.xMax < pageWidth * 0.92 && line.text.length <= 90;
       var isPart = /^(PHẦN|Phần|PHAN)\s+[IVX]+\b/.test(line.text);
@@ -154,7 +182,7 @@
         (line.height >= median * 1.3 && line.text.length <= 120) ||
         ((line.bold || isCapsLine(line.text)) && line.text.length <= 90 &&
           /^(SỞ|TRƯỜNG|ĐỀ|KIỂM TRA|PHÒNG|UBND|BỘ)\b/.test(line.text));
-      if (isHeading) {
+      if (isHeading && !line.note) {
         flush();
         blocks.push({
           type: 'heading', text: line.text, y: line.y,
@@ -173,7 +201,7 @@
       }
       para.lines.push({
         text: line.text, bold: line.bold || questionStart,
-        align: centered ? 'center' : 'left'
+        align: centered ? 'center' : 'left', note: !!line.note
       });
     });
     flush();
@@ -185,8 +213,104 @@
     blocks.forEach(function (b) {
       if (b.text) n += b.text.length;
       if (b.lines) b.lines.forEach(function (l) { n += l.text.length; });
+      if (b.rows) b.rows.forEach(function (r) {
+        r.forEach(function (c) { n += String(c).length; });
+      });
     });
     return n;
+  }
+
+  // --- Nhận diện bảng đơn giản thành bảng Word thật ---
+  function cellsFromLine(text) {
+    var t = String(text || '').trim();
+    if (!t || t.length > 220) return null;
+    if (/\bA\./.test(t) && /\bB\./.test(t)) return null; // dòng đáp án, không phải bảng
+    if (/^Câu\s+\d+/.test(t)) return null;
+    if (t.indexOf('|') !== -1) {
+      var pipeParts = t.split('|').map(function (s) { return s.trim(); }).filter(Boolean);
+      if (pipeParts.length >= 3) return pipeParts;
+    }
+    if (t.indexOf('\t') !== -1) {
+      var tabParts = t.split('\t').map(function (s) { return s.trim(); }).filter(Boolean);
+      if (tabParts.length >= 3) return tabParts;
+    }
+    var brackets = t.match(/\[[^\]]*[\)\]]/g);
+    if (brackets && brackets.length >= 3) {
+      var prefix = t.slice(0, t.indexOf(brackets[0])).trim();
+      return [prefix].concat(brackets.map(function (b) { return b.trim(); }));
+    }
+    var numRow = t.match(/^(.+?)\s+((?:-?\d+(?:[.,]\d+)?\s+){2,}-?\d+(?:[.,]\d+)?)$/);
+    if (numRow) {
+      var nums = numRow[2].trim().split(/\s+/);
+      if (nums.length >= 3 && numRow[1].length <= 40) return [numRow[1].trim()].concat(nums);
+    }
+    var spaceParts = t.split(/\s{2,}/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (spaceParts.length >= 3 && spaceParts.every(function (s) { return s.length <= 42; })) {
+      return spaceParts;
+    }
+    return null;
+  }
+
+  function detectTablesInBlocks(blocks) {
+    var items = [];
+    blocks.forEach(function (b, bi) {
+      if (b.type === 'paragraph') {
+        b.lines.forEach(function (line) {
+          items.push({ kind: 'line', line: line, para: bi, y: b.y });
+        });
+      } else {
+        items.push({ kind: 'block', block: b, y: b.y });
+      }
+    });
+    var out = [];
+    var pending = [];
+    var pendingPara = -1;
+    function flushPending() {
+      if (!pending.length) return;
+      out.push({ type: 'paragraph', y: pending[0].y,
+        lines: pending.map(function (it) { return it.line; }) });
+      pending = [];
+      pendingPara = -1;
+    }
+    var i = 0;
+    while (i < items.length) {
+      var item = items[i];
+      if (item.kind === 'block') {
+        flushPending();
+        out.push(item.block);
+        i++;
+        continue;
+      }
+      var cells = item.line.note ? null : cellsFromLine(item.line.text);
+      if (cells) {
+        var rows = [cells];
+        var j = i + 1;
+        while (j < items.length && items[j].kind === 'line' && !items[j].line.note) {
+          var nextCells = cellsFromLine(items[j].line.text);
+          if (!nextCells || Math.abs(nextCells.length - cells.length) > 1) break;
+          rows.push(nextCells);
+          j++;
+        }
+        if (rows.length >= 2) {
+          flushPending();
+          var cols = Math.max.apply(null, rows.map(function (r) { return r.length; }));
+          rows = rows.map(function (r) {
+            var row = r.slice();
+            while (row.length < cols) row.push('');
+            return row;
+          });
+          out.push({ type: 'table', rows: rows, y: item.y });
+          i = j;
+          continue;
+        }
+      }
+      if (pending.length && item.para !== pendingPara) flushPending();
+      pending.push(item);
+      pendingPara = item.para;
+      i++;
+    }
+    flushPending();
+    return out;
   }
 
   // --- Trích ảnh nhúng trong PDF (hình vẽ, bảng biến thiên dạng ảnh, ảnh scan) ---
@@ -201,25 +325,54 @@
     ];
   }
 
+  function canvasToJpegData(canvas, quality) {
+    return new Promise(function (resolve) {
+      canvas.toBlob(function (blob) {
+        if (!blob) return resolve(null);
+        blob.arrayBuffer().then(function (buf) {
+          resolve(new Uint8Array(buf));
+        }).catch(function () { resolve(null); });
+      }, 'image/jpeg', quality || 0.88);
+    });
+  }
+
   function pdfImageToPng(img) {
     return new Promise(function (resolve) {
       try {
-        if (!img || !img.width || !img.height || !img.data) return resolve(null);
+        if (!img || !img.width || !img.height || (!img.data && !img.bitmap)) return resolve(null);
         var w = img.width, h = img.height;
         var canvas = document.createElement('canvas');
         canvas.width = w; canvas.height = h;
         var ctx = canvas.getContext('2d');
+        if (img.bitmap && !img.data) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img.bitmap, 0, 0);
+          var maxWb = 1300;
+          var outB = document.createElement('canvas');
+          outB.width = Math.min(w, maxWb);
+          outB.height = Math.round(h * outB.width / w);
+          var octxB = outB.getContext('2d');
+          octxB.fillStyle = '#ffffff';
+          octxB.fillRect(0, 0, outB.width, outB.height);
+          octxB.drawImage(canvas, 0, 0, outB.width, outB.height);
+          canvasToJpegData(outB, 0.85).then(function (data) {
+            if (!data) return resolve(null);
+            resolve({ data: data, width: outB.width, height: outB.height });
+          });
+          return;
+        }
         var imageData = ctx.createImageData(w, h);
         var src = img.data, dst = imageData.data;
         var kind = img.kind;
-        if (kind === 3) { // RGBA
+        if (kind === 3) {
           dst.set(src.subarray(0, w * h * 4));
-        } else if (kind === 2) { // RGB
+        } else if (kind === 2) {
           for (var i = 0, j = 0; i < w * h; i++, j += 3) {
             dst[i * 4] = src[j]; dst[i * 4 + 1] = src[j + 1];
             dst[i * 4 + 2] = src[j + 2]; dst[i * 4 + 3] = 255;
           }
-        } else if (kind === 1) { // grayscale 1bpp
+        } else if (kind === 1) {
           var rowBytes = Math.ceil(w / 8);
           for (var y = 0; y < h; y++) {
             for (var x = 0; x < w; x++) {
@@ -241,7 +394,6 @@
           return resolve(null);
         }
         ctx.putImageData(imageData, 0, 0);
-        // Thu nhỏ + nén JPEG cho file Word nhẹ, nền trắng cho ảnh trong suốt.
         var maxW = 1300;
         var out = document.createElement('canvas');
         out.width = Math.min(w, maxW);
@@ -250,12 +402,10 @@
         octx.fillStyle = '#ffffff';
         octx.fillRect(0, 0, out.width, out.height);
         octx.drawImage(canvas, 0, 0, out.width, out.height);
-        out.toBlob(function (blob) {
-          if (!blob) return resolve(null);
-          blob.arrayBuffer().then(function (buf) {
-            resolve({ data: new Uint8Array(buf), width: out.width, height: out.height });
-          }).catch(function () { resolve(null); });
-        }, 'image/jpeg', 0.85);
+        canvasToJpegData(out, 0.85).then(function (data) {
+          if (!data) return resolve(null);
+          resolve({ data: data, width: out.width, height: out.height });
+        });
       } catch (e) {
         resolve(null);
       }
@@ -292,7 +442,7 @@
         var dispH = Math.hypot(ctm[2], ctm[3]);
         var x = ctm[4];
         var yTop = ctm[5] + Math.abs(ctm[3]);
-        if (dispW < 28 || dispH < 20) continue; // bỏ icon/trang trí quá nhỏ
+        if (dispW < 28 || dispH < 20) continue;
         var key = String(name) + '@' + Math.round(x) + ',' + Math.round(yTop);
         if (seen[key]) continue;
         seen[key] = true;
@@ -350,7 +500,8 @@
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.src = window.P2W_TESSERACT_SRC ||
+        'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
       s.onload = function () {
         if (window.Tesseract) resolve(window.Tesseract);
         else reject(new Error('ocr-lib-missing'));
@@ -363,19 +514,27 @@
   function getOcrWorker() {
     if (!ocrWorkerPromise) {
       ocrWorkerPromise = loadTesseract().then(function (Tesseract) {
-        return Tesseract.createWorker('vie+eng', 1, {
+        var paths = window.P2W_TESSERACT_PATHS || {};
+        var options = {
           logger: function (m) {
             if (!ocrProgressCtx) return;
             var ctx = ocrProgressCtx;
             if (m.status === 'recognizing text') {
               var pct = ctx.basePct + Math.round((m.progress || 0) * ctx.spanPct);
               setProgress(pct, 'Đang OCR trang ' + ctx.page + '/' + ctx.totalPages +
-                '… ' + Math.round((m.progress || 0) * 100) + '% · OCR lâu hơn chuyển thường, bạn chờ chút nhé');
+                '… ' + Math.round((m.progress || 0) * 100) + '%',
+                ctx.detailPrefix + 'OCR lâu hơn chuyển thường, bạn chờ chút nhé.');
             } else if (m.status && /loading|initializing|downloading/i.test(m.status)) {
-              setProgress(ctx.basePct, 'Đang tải bộ OCR tiếng Việt… lần đầu sẽ lâu hơn một chút');
+              setProgress(ctx.basePct, 'Đang tải bộ OCR tiếng Việt…',
+                ctx.detailPrefix + 'Lần đầu sẽ lâu hơn một chút.');
             }
           }
-        });
+        };
+        if (paths.workerPath) options.workerPath = paths.workerPath;
+        if (paths.corePath) options.corePath = paths.corePath;
+        if (paths.langPath) options.langPath = paths.langPath;
+        if (paths.gzip !== undefined) options.gzip = paths.gzip;
+        return Tesseract.createWorker('vie+eng', 1, options);
       }).then(function (worker) {
         if (worker.setParameters) {
           return worker.setParameters({ preserve_interword_spaces: '1' })
@@ -395,7 +554,7 @@
 
   async function renderPageCanvas(page) {
     var base = page.getViewport({ scale: 1 });
-    var scale = Math.min(3, Math.max(2, 2000 / base.width));
+    var scale = Math.min(3.5, Math.max(2.2, 2400 / base.width));
     var viewport = page.getViewport({ scale: scale });
     var canvas = document.createElement('canvas');
     canvas.width = Math.floor(viewport.width);
@@ -407,22 +566,84 @@
     return { canvas: canvas, scale: scale, pageWidth: base.width, pageHeight: base.height };
   }
 
-  // Dòng OCR toàn ký hiệu (công thức/bảng biến thiên đọc không tin cậy) -> bỏ chữ rác,
-  // thay bằng một ghi chú trỏ tới ảnh trang gốc.
+  // Tiền xử lý ảnh trước OCR: xám hóa, kéo tương phản theo phân vị, làm nét nhẹ.
+  // Giúp OCR đọc dấu tiếng Việt và nét mảnh tốt hơn trên bản scan mờ.
+  function preprocessCanvas(src) {
+    var w = src.width, h = src.height;
+    var out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    var ctx = out.getContext('2d');
+    ctx.drawImage(src, 0, 0);
+    var img = ctx.getImageData(0, 0, w, h);
+    var d = img.data;
+    var gray = new Uint8ClampedArray(w * h);
+    var hist = new Uint32Array(256);
+    for (var i = 0, p = 0; i < d.length; i += 4, p++) {
+      var g = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+      gray[p] = g;
+      hist[g]++;
+    }
+    var total = w * h;
+    var lo = 0, hi = 255, acc = 0;
+    for (var v = 0; v < 256; v++) {
+      acc += hist[v];
+      if (acc >= total * 0.005) { lo = v; break; }
+    }
+    acc = 0;
+    for (var v2 = 255; v2 >= 0; v2--) {
+      acc += hist[v2];
+      if (acc >= total * 0.005) { hi = v2; break; }
+    }
+    if (hi - lo < 40) { lo = Math.max(0, lo - 20); hi = Math.min(255, hi + 20); }
+    var scale = 255 / Math.max(1, hi - lo);
+    var stretched = new Uint8ClampedArray(w * h);
+    for (var q = 0; q < total; q++) {
+      stretched[q] = (gray[q] - lo) * scale;
+    }
+    // Làm nét nhẹ (unsharp 3x3) để nét chữ và dấu thanh rõ hơn.
+    for (var y = 1; y < h - 1; y++) {
+      var row = y * w;
+      for (var x = 1; x < w - 1; x++) {
+        var idx = row + x;
+        var val = stretched[idx] * 2.2 -
+          (stretched[idx - 1] + stretched[idx + 1] +
+           stretched[idx - w] + stretched[idx + w]) * 0.3;
+        var o = idx * 4;
+        d[o] = val; d[o + 1] = val; d[o + 2] = val; d[o + 3] = 255;
+      }
+    }
+    for (var e = 0; e < total; e++) {
+      if (e < w || e >= total - w || e % w === 0 || e % w === w - 1) {
+        var oe = e * 4;
+        d[oe] = stretched[e]; d[oe + 1] = stretched[e];
+        d[oe + 2] = stretched[e]; d[oe + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return out;
+  }
+
+  // Dòng OCR toàn ký hiệu (công thức/bảng biến thiên đọc không tin cậy) -> không để chữ rác,
+  // cắt riêng vùng đó thành ảnh chèn đúng vị trí.
   function isGarbageLine(text, confidence) {
     var t = String(text || '').trim();
     if (t.length < 2) return true;
-    if (/\bA\./.test(t) && /\bB\./.test(t)) return false; // dòng đáp án, giữ lại
+    if (/\bA\./.test(t) && /\bB\./.test(t)) return false;
     var alnum = (t.match(/[0-9A-Za-zÀ-ỹ]/g) || []).length;
     var ratio = alnum / t.length;
     if (ratio < 0.35) return true;
+    var symbols = (t.match(/[=<>^√∫∑π∞±×÷≤≥≠→↗↘|\\\/{}[\]()]/g) || []).length;
+    if (symbols / t.length > 0.32 && ratio < 0.62) return true;
     if (typeof confidence === 'number' && confidence < 25 && ratio < 0.6) return true;
+    if (t.indexOf('|') !== -1) return false; // hàng bảng, giữ để nhận diện bảng
+    if (/^(Câu\s+\d+|[A-D]\.)/.test(t)) return false;
+    if (typeof confidence === 'number' && confidence < 58 && t.length <= 14 &&
+        !/[À-ỹ]{3,}/.test(t)) return true;
     return false;
   }
 
   function ocrDataToLines(data, scale, pageHeight) {
     var lines = [];
-    var garbageRun = false;
     if (data && Array.isArray(data.lines) && data.lines.length) {
       data.lines.forEach(function (ln) {
         var text = cleanLineText(ln.text || '');
@@ -430,42 +651,134 @@
         var y = pageHeight - bbox.y0 / scale;
         var height = Math.max(8, (bbox.y1 - bbox.y0) / scale);
         if (!text) return;
-        if (isGarbageLine(text, ln.confidence)) {
-          if (!garbageRun) {
-            lines.push({ text: '[Công thức / bảng — xem ảnh trang gốc ở cuối trang]',
-              height: height, y: y, xMin: bbox.x0 / scale, xMax: bbox.x1 / scale,
-              bold: false, note: true });
-            garbageRun = true;
-          }
-          return;
-        }
-        garbageRun = false;
         lines.push({
           text: text, height: height, y: y,
           xMin: bbox.x0 / scale, xMax: bbox.x1 / scale,
-          bold: isCapsLine(text)
+          bold: isCapsLine(text),
+          garbage: isGarbageLine(text, ln.confidence),
+          bboxPx: { x0: bbox.x0, y0: bbox.y0, x1: bbox.x1, y1: bbox.y1 }
         });
       });
       return lines;
     }
-    // Dự phòng: không có dữ liệu dòng thì giữ ngắt dòng của văn bản OCR.
     return String((data && data.text) || '').split('\n')
       .map(function (t, i) {
         return { text: cleanLineText(t), height: 12, y: pageHeight - i * 16,
-          xMin: 0, xMax: 0, bold: false };
+          xMin: 0, xMax: 0, bold: false, garbage: false, bboxPx: null };
       })
       .filter(function (l) { return l.text && !isGarbageLine(l.text, 100); });
   }
 
-  async function ocrPage(page, pageNum, totalPages, basePct, spanPct) {
-    setProgress(basePct, 'Đang OCR trang ' + pageNum + '/' + totalPages + '… OCR lâu hơn chuyển thường, bạn chờ chút nhé');
+  // Gom các dòng rác liên tiếp (công thức, bảng biến thiên) thành một vùng cắt ảnh.
+  // Cho phép nối qua một dòng ngắn ở giữa (ví dụ hàng x của bảng biến thiên).
+  function clusterGarbageLines(lines, cropEnabled) {
+    var out = [];
+    var i = 0;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (!line.garbage) { out.push(line); i++; continue; }
+      var cluster = [line];
+      var j = i + 1;
+      while (j < lines.length) {
+        if (lines[j].garbage) { cluster.push(lines[j]); j++; continue; }
+        if (lines[j].text.length <= 42 && j + 1 < lines.length && lines[j + 1].garbage) {
+          cluster.push(lines[j]);
+          j++;
+          continue;
+        }
+        break;
+      }
+      if (cropEnabled && cluster[0].bboxPx) {
+        var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        cluster.forEach(function (l) {
+          if (!l.bboxPx) return;
+          x0 = Math.min(x0, l.bboxPx.x0); y0 = Math.min(y0, l.bboxPx.y0);
+          x1 = Math.max(x1, l.bboxPx.x1); y1 = Math.max(y1, l.bboxPx.y1);
+        });
+        out.push({
+          text: '[Ảnh công thức / bảng]', note: true,
+          height: cluster[0].height, y: cluster[0].y,
+          xMin: cluster[0].xMin, xMax: cluster[0].xMax, bold: false,
+          crop: { x0: x0, y0: y0, x1: x1, y1: y1 }
+        });
+      } else {
+        out.push({
+          text: '[Công thức / bảng — xem ảnh trang gốc ở cuối trang]', note: true,
+          height: cluster[0].height, y: cluster[0].y,
+          xMin: cluster[0].xMin, xMax: cluster[0].xMax, bold: false
+        });
+      }
+      i = j;
+    }
+    return out;
+  }
+
+  async function cropRegionToImageBlock(sourceCanvas, crop) {
+    var padX = 36, padTop = 240, padBottom = 26;
+    var x0 = Math.max(0, Math.floor(crop.x0 - padX));
+    var y0 = Math.max(0, Math.floor(crop.y0 - padTop));
+    var x1 = Math.min(sourceCanvas.width, Math.ceil(crop.x1 + padX));
+    var y1 = Math.min(sourceCanvas.height, Math.ceil(crop.y1 + padBottom));
+    var w = Math.max(20, x1 - x0);
+    var h = Math.max(16, y1 - y0);
+    var out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    var ctx = out.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(sourceCanvas, x0, y0, w, h, 0, 0, w, h);
+    var data = await canvasToJpegData(out, 0.92);
+    out.width = 0; out.height = 0;
+    if (!data) return null;
+    var frac = w / sourceCanvas.width;
+    var docW = Math.round(Math.max(190, Math.min(580, frac * 640)));
+    return {
+      type: 'image', data: data, cropImage: true,
+      width: docW, height: Math.round(docW * h / w)
+    };
+  }
+
+  async function ocrPage(page, pageNum, totalPages, basePct, spanPct, detailPrefix, stats) {
+    setProgress(basePct, 'Đang OCR trang ' + pageNum + '/' + totalPages + '…',
+      detailPrefix + 'OCR lâu hơn chuyển thường, bạn chờ chút nhé.');
     var worker = await getOcrWorker();
     var rendered = await renderPageCanvas(page);
-    ocrProgressCtx = { page: pageNum, totalPages: totalPages, basePct: basePct, spanPct: spanPct };
+    var ocrCanvas = rendered.canvas;
+    var preprocessed = null;
+    if (!preprocessOption || preprocessOption.checked) {
+      setProgress(basePct, 'Đang tiền xử lý ảnh trang ' + pageNum + '/' + totalPages + '…',
+        detailPrefix + 'Phóng nét, tăng tương phản và khử nhiễu trước khi OCR.');
+      // Nhường một nhịp cho giao diện cập nhật trước vòng lặp ảnh nặng.
+      await new Promise(function (r) { setTimeout(r, 30); });
+      preprocessed = preprocessCanvas(rendered.canvas);
+      ocrCanvas = preprocessed;
+    }
+    ocrProgressCtx = { page: pageNum, totalPages: totalPages,
+      basePct: basePct, spanPct: spanPct, detailPrefix: detailPrefix };
     try {
-      var result = await worker.recognize(rendered.canvas);
-      var lines = ocrDataToLines(result && result.data, rendered.scale, rendered.pageHeight);
-      return linesToBlocks(lines, rendered.pageWidth);
+      var result = await worker.recognize(ocrCanvas);
+      var rawLines = ocrDataToLines(result && result.data, rendered.scale, rendered.pageHeight);
+      var lines = clusterGarbageLines(rawLines, !cropOption || cropOption.checked);
+      var blocks = linesToBlocks(lines, rendered.pageWidth);
+      // Thay khối crop bằng ảnh cắt thật từ trang gốc.
+      var finalBlocks = [];
+      for (var i = 0; i < blocks.length; i++) {
+        var b = blocks[i];
+        if (b.type === 'crop') {
+          var imgBlock = await cropRegionToImageBlock(rendered.canvas, b.crop);
+          if (imgBlock) {
+            imgBlock.y = b.y;
+            finalBlocks.push(imgBlock);
+            if (stats) stats.crops++;
+            continue;
+          }
+          finalBlocks.push({ type: 'note', y: b.y,
+            text: '[Công thức / bảng — xem ảnh trang gốc ở cuối trang]' });
+        } else {
+          finalBlocks.push(b);
+        }
+      }
+      return finalBlocks;
     } catch (err) {
       var e = new Error('ocr-recognize-failed: ' + String((err && err.message) || err));
       e.isOcrError = true;
@@ -474,6 +787,7 @@
       ocrProgressCtx = null;
       rendered.canvas.width = 0;
       rendered.canvas.height = 0;
+      if (preprocessed) { preprocessed.width = 0; preprocessed.height = 0; }
     }
   }
 
@@ -483,14 +797,14 @@
     segments.forEach(function (seg, i) {
       if (i > 0) runs.push(new d.TextRun({ children: [new d.Tab()] }));
       if (seg) runs.push(new d.TextRun({
-        text: seg, bold: !!line.bold, size: size || 26, font: 'Times New Roman'
+        text: seg, bold: !!line.bold, italics: !!line.note,
+        size: size || 26, font: 'Times New Roman'
       }));
     });
     return runs;
   }
 
   // --- Chế độ Giữ nguyên văn: mỗi trang PDF thành một ảnh nét cao phủ kín trang Word ---
-  // Giống gốc 100% (công thức, bảng biến thiên, bố cục), đổi lại không sửa chữ được.
   async function renderPageExactImage(page) {
     var base = page.getViewport({ scale: 1 });
     var scale = Math.min(3.2, Math.max(2, 1900 / base.width));
@@ -502,21 +816,16 @@
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-    var blob = await new Promise(function (resolve) {
-      canvas.toBlob(resolve, 'image/jpeg', 0.92);
-    });
+    var data = await canvasToJpegData(canvas, 0.92);
     canvas.width = 0;
     canvas.height = 0;
-    if (!blob) throw new Error('exact-render-failed');
-    var buf = await blob.arrayBuffer();
-    return { data: new Uint8Array(buf), widthPt: base.width, heightPt: base.height };
+    if (!data) throw new Error('exact-render-failed');
+    return { data: data, widthPt: base.width, heightPt: base.height };
   }
 
   function buildExactDocx(pages) {
     var d = window.docx;
     var sections = pages.map(function (pg) {
-      // Kích thước trang Word khớp đúng trang PDF, lề 0, ảnh phủ kín trang.
-      // Trừ 2px chiều cao để ảnh không tràn sang trang trống kế tiếp.
       var imgW = Math.round(pg.widthPt * 96 / 72);
       var imgH = Math.max(1, Math.round(pg.heightPt * 96 / 72) - 2);
       return {
@@ -543,6 +852,36 @@
     return d.Packer.toBlob(doc);
   }
 
+  function buildTableBlock(d, block) {
+    var border = { style: d.BorderStyle.SINGLE, size: 6, color: '8A7A63' };
+    var borders = { top: border, bottom: border, left: border, right: border,
+      insideHorizontal: border, insideVertical: border };
+    var rows = block.rows.map(function (row, ri) {
+      return new d.TableRow({
+        children: row.map(function (cell) {
+          return new d.TableCell({
+            shading: ri === 0 ? { fill: 'F3E9D7' } : undefined,
+            verticalAlign: d.VerticalAlign.CENTER,
+            children: [new d.Paragraph({
+              alignment: d.AlignmentType.CENTER,
+              spacing: { before: 40, after: 40 },
+              children: [new d.TextRun({
+                text: String(cell || ''), bold: ri === 0,
+                size: 24, font: 'Times New Roman'
+              })]
+            })]
+          });
+        })
+      });
+    });
+    return new d.Table({
+      rows: rows,
+      width: { size: 100, type: d.WidthType.PERCENTAGE },
+      borders: borders,
+      alignment: d.AlignmentType.CENTER
+    });
+  }
+
   function buildDocx(pagesBlocks) {
     var d = window.docx;
     var children = [];
@@ -551,11 +890,15 @@
       blocks.forEach(function (b) {
         if (b.type === 'heading') {
           children.push(new d.Paragraph({
+            heading: b.level === 1 ? d.HeadingLevel.HEADING_1 : d.HeadingLevel.HEADING_2,
             alignment: b.align === 'center' ? d.AlignmentType.CENTER : d.AlignmentType.LEFT,
-            spacing: { before: 120, after: 80 },
-            tabStops: [{ type: d.TabStopType.RIGHT, position: 9350 }],
+            spacing: { before: 140, after: 90 },
+            tabStops: [{ type: d.TabStopType.RIGHT, position: 10050 }],
             children: lineRuns(d, { text: b.text, bold: true }, b.level === 1 ? 30 : 27)
           }));
+        } else if (b.type === 'table') {
+          children.push(buildTableBlock(d, b));
+          children.push(new d.Paragraph({ spacing: { after: 60 }, children: [] }));
         } else if (b.type === 'image') {
           children.push(new d.Paragraph({
             alignment: d.AlignmentType.CENTER,
@@ -578,20 +921,40 @@
             if (i > 0) runs.push(new d.TextRun({ break: 1 }));
             lineRuns(d, line, 26).forEach(function (r) { runs.push(r); });
           });
-          var allCenter = (b.lines || []).every(function (l) { return l.align === 'center'; });
+          var allCenter = (b.lines || []).length > 0 &&
+            (b.lines || []).every(function (l) { return l.align === 'center'; });
           children.push(new d.Paragraph({
             alignment: allCenter ? d.AlignmentType.CENTER : d.AlignmentType.LEFT,
             spacing: { after: 90, line: 330 },
-            tabStops: [{ type: d.TabStopType.RIGHT, position: 9350 }],
+            tabStops: [{ type: d.TabStopType.RIGHT, position: 10050 }],
             children: runs
           }));
         }
       });
     });
     var doc = new d.Document({
+      styles: {
+        default: {
+          document: {
+            run: { font: 'Times New Roman', size: 26 },
+            paragraph: { spacing: { after: 90 } }
+          },
+          heading1: {
+            run: { font: 'Times New Roman', size: 30, bold: true, color: '2B1D12' },
+            paragraph: { spacing: { before: 200, after: 110 } }
+          },
+          heading2: {
+            run: { font: 'Times New Roman', size: 27, bold: true, color: '2B1D12' },
+            paragraph: { spacing: { before: 160, after: 90 } }
+          }
+        }
+      },
       sections: [{
         properties: {
-          page: { margin: { top: 640, bottom: 640, left: 720, right: 720 } }
+          page: {
+            size: { width: 11906, height: 16838 },
+            margin: { top: 720, bottom: 720, left: 900, right: 900 }
+          }
         },
         children: children
       }]
@@ -599,20 +962,195 @@
     return d.Packer.toBlob(doc);
   }
 
-  async function convert(file) {
-    if (busy) return;
-    showError('');
-    downloadBtn.disabled = true;
-    if (downloadUrl) { URL.revokeObjectURL(downloadUrl); downloadUrl = null; }
+  // --- Xem trước nội dung, sửa chữ trực tiếp trước khi tải ---
+  function imageUrl(data) {
+    var url = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
+    previewUrls.push(url);
+    return url;
+  }
 
-    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
-      showError('File này không phải PDF bạn nhé. Bạn chọn file có đuôi .pdf giúp mình.');
-      setProgress(0, 'Chưa chọn file');
-      return;
+  function renderPreview() {
+    if (!previewSection || !previewBody) return;
+    previewUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+    previewUrls = [];
+    previewBody.innerHTML = '';
+    if (!results.length) { previewSection.hidden = true; return; }
+    var exact = results[0].mode === 'exact';
+    if (previewNote) {
+      previewNote.textContent = exact
+        ? 'Chế độ Giữ nguyên văn: mỗi trang là ảnh giống gốc 100%, không sửa chữ được. Muốn sửa chữ, bạn chọn chế độ Chữ sửa được rồi chọn lại file nhé.'
+        : 'Bạn bấm vào chữ để sửa trực tiếp, sửa xong bấm Tải file Word là bản sửa được lưu vào file. Ảnh công thức và bảng biến thiên giữ nguyên dạng ảnh.';
     }
-    if (file.size > MAX_BYTES) {
-      showError('File nặng hơn 50 MB rồi bạn ạ. Bạn chọn file nhẹ hơn giúp mình nhé.');
-      setProgress(0, 'Chưa chọn file');
+    results.forEach(function (result, ri) {
+      if (results.length > 1) {
+        var fh = document.createElement('h3');
+        fh.className = 'p2w-preview-file';
+        fh.textContent = result.name;
+        previewBody.appendChild(fh);
+      }
+      var pages = result.mode === 'exact' ? result.exactPages : result.pagesBlocks;
+      pages.forEach(function (page, pi) {
+        var pageEl = document.createElement('div');
+        pageEl.className = 'p2w-preview-page';
+        var label = document.createElement('p');
+        label.className = 'p2w-preview-page-label';
+        label.textContent = 'Trang ' + (pi + 1) + '/' + pages.length;
+        pageEl.appendChild(label);
+        if (result.mode === 'exact') {
+          var img = document.createElement('img');
+          img.src = imageUrl(page.data);
+          img.alt = 'Trang ' + (pi + 1) + ' giữ nguyên văn';
+          pageEl.appendChild(img);
+        } else {
+          page.forEach(function (b, bi) {
+            var el = null;
+            if (b.type === 'heading') {
+              el = document.createElement(b.level === 1 ? 'h3' : 'h4');
+              if (b.align === 'center') el.className = 'center';
+              el.textContent = b.text;
+              el.contentEditable = 'true';
+            } else if (b.type === 'table') {
+              el = document.createElement('table');
+              b.rows.forEach(function (row, rowIdx) {
+                var tr = document.createElement('tr');
+                row.forEach(function (cell, ci) {
+                  var td = document.createElement(rowIdx === 0 ? 'th' : 'td');
+                  td.textContent = cell;
+                  td.contentEditable = 'true';
+                  td.dataset.r = ri; td.dataset.p = pi; td.dataset.b = bi;
+                  td.dataset.row = rowIdx; td.dataset.cell = ci;
+                  tr.appendChild(td);
+                });
+                el.appendChild(tr);
+              });
+            } else if (b.type === 'image') {
+              el = document.createElement('img');
+              el.src = imageUrl(b.data);
+              el.alt = b.cropImage ? 'Ảnh công thức / bảng cắt từ bản gốc' : 'Ảnh giữ từ bản gốc';
+              el.style.width = Math.min(100, Math.round(b.width / 6)) + '%';
+            } else if (b.type === 'note') {
+              el = document.createElement('p');
+              el.className = 'pv-note';
+              el.textContent = b.text;
+              el.contentEditable = 'true';
+            } else {
+              el = document.createElement('p');
+              var allCenter = (b.lines || []).length > 0 &&
+                (b.lines || []).every(function (l) { return l.align === 'center'; });
+              if (allCenter) el.className = 'center';
+              el.textContent = (b.lines || []).map(function (l) {
+                return l.text.replace(/\t/g, '    ');
+              }).join('\n');
+              el.contentEditable = 'true';
+            }
+            if (el) {
+              if (b.type !== 'table') {
+                el.dataset.r = ri; el.dataset.p = pi; el.dataset.b = bi;
+              }
+              pageEl.appendChild(el);
+            }
+          });
+        }
+        previewBody.appendChild(pageEl);
+      });
+    });
+    previewSection.hidden = false;
+    previewBody.querySelectorAll('[contenteditable="true"]').forEach(function (el) {
+      el.addEventListener('input', function () {
+        var r = results[Number(el.dataset.r)];
+        if (r) {
+          r.dirty = true;
+          if (results.length === 1) downloadBtn.textContent = 'Tải file Word (bản đã sửa)';
+        }
+      });
+    });
+  }
+
+  // Đọc lại chữ người dùng đã sửa trong khung xem trước vào dữ liệu khối.
+  function syncPreviewEdits(result, ri) {
+    if (!previewBody || result.mode !== 'text') return;
+    previewBody.querySelectorAll('[data-r="' + ri + '"]').forEach(function (el) {
+      var page = result.pagesBlocks[Number(el.dataset.p)];
+      if (!page) return;
+      var block = page[Number(el.dataset.b)];
+      if (!block) return;
+      if (block.type === 'table') {
+        var row = block.rows[Number(el.dataset.row)];
+        if (row) row[Number(el.dataset.cell)] = el.textContent.trim();
+      } else if (block.type === 'heading' || block.type === 'note') {
+        block.text = el.innerText.trim();
+      } else if (block.type === 'paragraph') {
+        var newLines = el.innerText.replace(/\r/g, '').split('\n');
+        block.lines = newLines.map(function (text, i) {
+          var old = block.lines[i] || {};
+          return { text: text, bold: !!old.bold, align: old.align || 'left', note: !!old.note };
+        }).filter(function (l, i, arr) {
+          return l.text.trim() || (i > 0 && i < arr.length - 1);
+        });
+      }
+    });
+  }
+
+  async function ensureResultBlob(result, ri) {
+    if (result.blob && !result.dirty) return result.blob;
+    if (result.mode === 'text') syncPreviewEdits(result, ri);
+    result.blob = result.mode === 'exact'
+      ? await buildExactDocx(result.exactPages)
+      : await buildDocx(result.pagesBlocks);
+    if (result.url) URL.revokeObjectURL(result.url);
+    result.url = URL.createObjectURL(result.blob);
+    result.dirty = false;
+    return result.blob;
+  }
+
+  async function downloadResult(result, ri) {
+    await ensureResultBlob(result, ri);
+    var a = document.createElement('a');
+    a.href = result.url;
+    a.download = result.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (results.length === 1) downloadBtn.textContent = 'Tải file Word';
+  }
+
+  function renderDownloadList() {
+    if (!downloadList) return;
+    downloadList.innerHTML = '';
+    if (results.length <= 1) { downloadList.hidden = true; return; }
+    results.forEach(function (result, ri) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'p2w-download-item';
+      btn.textContent = 'Tải ' + result.name;
+      btn.addEventListener('click', function () { downloadResult(result, ri); });
+      downloadList.appendChild(btn);
+    });
+    downloadList.hidden = false;
+  }
+
+  async function convertFiles(fileList) {
+    if (busy || !fileList || !fileList.length) return;
+    var files = Array.prototype.slice.call(fileList);
+    showError('');
+    clearResults();
+
+    var valid = [];
+    var rejected = [];
+    files.forEach(function (file) {
+      if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+        rejected.push(file.name + ' (không phải PDF)');
+      } else if (file.size > MAX_BYTES) {
+        rejected.push(file.name + ' (nặng hơn 50 MB)');
+      } else {
+        valid.push(file);
+      }
+    });
+    if (rejected.length) {
+      showError('Mình bỏ qua file chưa hợp lệ: ' + rejected.join(', ') + '.');
+    }
+    if (!valid.length) {
+      setProgress(0, 'Chưa chọn file', '');
       return;
     }
     if (!window.pdfjsLib || !window.docx) {
@@ -621,79 +1159,150 @@
     }
 
     busy = true;
+    var exactMode = !modeText || !modeText.checked;
+    var merge = !mergeOption || mergeOption.checked || valid.length === 1;
     fileInfo.hidden = false;
-    fileInfo.textContent = 'Đã chọn: ' + file.name + ' (' + fmtSize(file.size) + ')';
-    setProgress(4, 'Đang đọc file PDF…');
+    fileInfo.textContent = valid.length === 1
+      ? 'Đã chọn: ' + valid[0].name + ' (' + fmtSize(valid[0].size) + ')'
+      : 'Đã chọn ' + valid.length + ' file PDF' + (merge ? ', sẽ gộp thành một file Word.' : ', mỗi file một Word riêng.');
+    setProgress(3, 'Đang đọc file PDF…', '');
     try {
-      var buf = await file.arrayBuffer();
-      var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-      fileInfo.textContent = 'Đã chọn: ' + file.name + ' (' + fmtSize(file.size) + ') · ' + pdf.numPages + ' trang';
-      var exactMode = !modeText || !modeText.checked;
-      if (exactMode) {
-        var exactPages = [];
-        for (var ep = 1; ep <= pdf.numPages; ep++) {
-          setProgress(4 + Math.round(((ep - 1) / pdf.numPages) * 86),
-            'Đang giữ nguyên văn… trang ' + ep + '/' + pdf.numPages);
-          var exactPage = await pdf.getPage(ep);
-          exactPages.push(await renderPageExactImage(exactPage));
-          setProgress(4 + Math.round((ep / pdf.numPages) * 86),
-            'Đang giữ nguyên văn… trang ' + ep + '/' + pdf.numPages);
-        }
-        setProgress(94, 'Đang tạo file Word…');
-        var exactBlob = await buildExactDocx(exactPages);
-        downloadUrl = URL.createObjectURL(exactBlob);
-        downloadName = file.name.replace(/\.pdf$/i, '') + '.docx';
-        downloadBtn.disabled = false;
-        setProgress(100, 'Giữ nguyên văn xong · ' + pdf.numPages +
-          ' trang · giống gốc 100%, không sửa chữ được');
-        return;
+      // Mở trước tất cả để biết tổng số trang, tiến trình chạy đều và rõ.
+      var docs = [];
+      var totalPagesAll = 0;
+      for (var fi = 0; fi < valid.length; fi++) {
+        var buf = await valid[fi].arrayBuffer();
+        var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+        docs.push({ file: valid[fi], pdf: pdf });
+        totalPagesAll += pdf.numPages;
       }
-      var forceOcr = !!(ocrOption && ocrOption.checked);
-      var keepImages = !imageOption || imageOption.checked;
-      var pagesBlocks = [];
-      var totalChars = 0;
-      var ocrPages = 0;
-      var imageCount = 0;
-      for (var p = 1; p <= pdf.numPages; p++) {
-        var page = await pdf.getPage(p);
-        var viewport = page.getViewport({ scale: 1 });
-        var tc = await page.getTextContent();
-        var blocks = linesToBlocks(pageToLines(tc.items), viewport.width);
-        var pageChars = blocksTextLength(blocks);
-        var basePct = 4 + Math.round(((p - 1) / pdf.numPages) * 86);
-        var spanPct = Math.max(1, Math.round(86 / pdf.numPages));
-        if (forceOcr || pageChars < 20) {
-          var ocrBlocks = await ocrPage(page, p, pdf.numPages, basePct, spanPct);
-          var ocrChars = blocksTextLength(ocrBlocks);
-          if (ocrChars > pageChars) {
-            blocks = ocrBlocks;
-            pageChars = ocrChars;
-            ocrPages++;
+      if (valid.length === 1) {
+        fileInfo.textContent = 'Đã chọn: ' + valid[0].name + ' (' +
+          fmtSize(valid[0].size) + ') · ' + totalPagesAll + ' trang';
+      } else {
+        fileInfo.textContent = 'Đã chọn ' + valid.length + ' file PDF · tổng ' +
+          totalPagesAll + ' trang' + (merge ? ' · gộp thành một file Word' : ' · mỗi file một Word riêng');
+      }
+
+      var stats = { ocrPages: 0, images: 0, tables: 0, crops: 0, chars: 0 };
+      var donePages = 0;
+      var perFile = [];
+      for (var di = 0; di < docs.length; di++) {
+        var doc = docs[di];
+        var detailPrefix = docs.length > 1
+          ? 'File ' + (di + 1) + '/' + docs.length + ' · ' + doc.file.name + ' · '
+          : '';
+        if (exactMode) {
+          var exactPages = [];
+          for (var ep = 1; ep <= doc.pdf.numPages; ep++) {
+            var pctE = 3 + Math.round((donePages / totalPagesAll) * 88);
+            setProgress(pctE, 'Đang giữ nguyên văn… trang ' + ep + '/' + doc.pdf.numPages,
+              detailPrefix + 'Mỗi trang thành ảnh nét cao phủ kín trang Word.');
+            var exactPage = await doc.pdf.getPage(ep);
+            exactPages.push(await renderPageExactImage(exactPage));
+            donePages++;
+            setProgress(3 + Math.round((donePages / totalPagesAll) * 88),
+              'Đang giữ nguyên văn… trang ' + ep + '/' + doc.pdf.numPages, detailPrefix);
           }
+          perFile.push({ file: doc.file, exactPages: exactPages });
+        } else {
+          var forceOcr = !!(ocrOption && ocrOption.checked);
+          var keepImages = !imageOption || imageOption.checked;
+          var keepTables = !tableOption || tableOption.checked;
+          var pagesBlocks = [];
+          for (var p = 1; p <= doc.pdf.numPages; p++) {
+            var basePct = 3 + Math.round((donePages / totalPagesAll) * 88);
+            var spanPct = Math.max(1, Math.round(88 / totalPagesAll));
+            setProgress(basePct, 'Đang chuyển đổi… trang ' + p + '/' + doc.pdf.numPages, detailPrefix);
+            var page = await doc.pdf.getPage(p);
+            var viewport = page.getViewport({ scale: 1 });
+            var tc = await page.getTextContent();
+            var blocks = linesToBlocks(pageToLines(tc.items), viewport.width);
+            var pageChars = blocksTextLength(blocks);
+            if (forceOcr || pageChars < 20) {
+              var ocrBlocks = await ocrPage(page, p, doc.pdf.numPages,
+                basePct, spanPct, detailPrefix, stats);
+              var ocrChars = blocksTextLength(ocrBlocks);
+              if (ocrChars > pageChars) {
+                blocks = ocrBlocks;
+                pageChars = ocrChars;
+                stats.ocrPages++;
+              }
+            }
+            if (keepTables) {
+              blocks = detectTablesInBlocks(blocks);
+              stats.tables += blocks.filter(function (b) { return b.type === 'table'; }).length;
+            }
+            if (keepImages) {
+              var images = await extractPageImages(page);
+              stats.images += images.length;
+              blocks = mergeImages(blocks, images, p);
+            }
+            stats.chars += pageChars;
+            pagesBlocks.push(blocks);
+            donePages++;
+            setProgress(3 + Math.round((donePages / totalPagesAll) * 88),
+              'Đang chuyển đổi… trang ' + p + '/' + doc.pdf.numPages, detailPrefix);
+          }
+          perFile.push({ file: doc.file, pagesBlocks: pagesBlocks });
         }
-        if (keepImages) {
-          var images = await extractPageImages(page);
-          imageCount += images.length;
-          blocks = mergeImages(blocks, images, p);
-        }
-        totalChars += pageChars;
-        pagesBlocks.push(blocks);
-        setProgress(4 + Math.round((p / pdf.numPages) * 86),
-          'Đang chuyển đổi… trang ' + p + '/' + pdf.numPages);
       }
-      if (totalChars < 10 && imageCount === 0) {
+
+      if (!exactMode && stats.chars < 10 && stats.images === 0 && stats.crops === 0) {
         showError('Mình chưa đọc được chữ nào trong PDF này, kể cả bằng OCR. Ảnh scan có thể quá mờ hoặc quá nhỏ, bạn thử file rõ hơn giúp mình nhé.');
-        setProgress(0, 'Chưa chuyển được');
+        setProgress(0, 'Chưa chuyển được', '');
         return;
       }
-      setProgress(94, 'Đang tạo file Word…');
-      var blob = await buildDocx(pagesBlocks);
-      downloadUrl = URL.createObjectURL(blob);
-      downloadName = file.name.replace(/\.pdf$/i, '') + '.docx';
+
+      setProgress(94, 'Đang tạo file Word…', 'Đang đóng gói .docx và dựng khung xem trước.');
+      if (merge) {
+        var mergedName = valid.length === 1
+          ? valid[0].name.replace(/\.pdf$/i, '') + '.docx'
+          : valid[0].name.replace(/\.pdf$/i, '') + '-va-' + (valid.length - 1) + '-file-gop.docx';
+        if (exactMode) {
+          var allExact = [];
+          perFile.forEach(function (pf) { allExact = allExact.concat(pf.exactPages); });
+          results = [{ name: mergedName, mode: 'exact', exactPages: allExact, blob: null, url: null, dirty: false }];
+        } else {
+          var allBlocks = [];
+          perFile.forEach(function (pf) {
+            if (perFile.length > 1) {
+              allBlocks.push([{ type: 'heading', level: 1, align: 'center',
+                text: pf.file.name.replace(/\.pdf$/i, ''), y: 0 }]);
+            }
+            allBlocks = allBlocks.concat(pf.pagesBlocks);
+          });
+          results = [{ name: mergedName, mode: 'text', pagesBlocks: allBlocks, blob: null, url: null, dirty: false }];
+        }
+      } else {
+        results = perFile.map(function (pf) {
+          return exactMode
+            ? { name: pf.file.name.replace(/\.pdf$/i, '') + '.docx', mode: 'exact',
+                exactPages: pf.exactPages, blob: null, url: null, dirty: false }
+            : { name: pf.file.name.replace(/\.pdf$/i, '') + '.docx', mode: 'text',
+                pagesBlocks: pf.pagesBlocks, blob: null, url: null, dirty: false };
+        });
+      }
+      for (var ri = 0; ri < results.length; ri++) {
+        await ensureResultBlob(results[ri], ri);
+      }
+      renderPreview();
+      renderDownloadList();
       downloadBtn.disabled = false;
-      setProgress(100, 'Chuyển đổi xong · ' + pdf.numPages + ' trang' +
-        (ocrPages ? ' · đã OCR ' + ocrPages + ' trang' : '') +
-        (imageCount ? ' · đã giữ ' + imageCount + ' ảnh' : ''));
+      downloadBtn.textContent = results.length > 1 ? 'Tải tất cả file Word' : 'Tải file Word';
+      var summary = exactMode
+        ? 'Giữ nguyên văn xong · ' + totalPagesAll + ' trang · giống gốc 100%, không sửa chữ được'
+        : 'Chuyển đổi xong · ' + totalPagesAll + ' trang' +
+          (stats.ocrPages ? ' · OCR ' + stats.ocrPages + ' trang' : '') +
+          (stats.tables ? ' · ' + stats.tables + ' bảng thật' : '') +
+          (stats.crops ? ' · ' + stats.crops + ' ảnh công thức/bảng' : '') +
+          (stats.images ? ' · giữ ' + stats.images + ' ảnh' : '');
+      setProgress(100, summary,
+        exactMode ? 'Xem trước ở dưới rồi bấm Tải file Word nhé.'
+                  : 'Xem trước và sửa chữ ở dưới, xong bấm Tải file Word nhé.');
+      if (previewSection && previewSection.scrollIntoView) {
+        previewSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     } catch (err) {
       if (window.console && console.error) console.error('pdf2word convert error:', err);
       var msg = String((err && err.message) || err || '');
@@ -704,7 +1313,7 @@
       } else {
         showError('Mình chưa đọc được file PDF này, file có thể bị hỏng. Bạn thử file khác giúp mình nhé.');
       }
-      setProgress(0, 'Chưa chuyển được');
+      setProgress(0, 'Chưa chuyển được', '');
     } finally {
       busy = false;
     }
@@ -714,26 +1323,28 @@
     var exact = !modeText || !modeText.checked;
     if (textOptions) {
       textOptions.classList.toggle('is-disabled', exact);
-      var inputs = textOptions.querySelectorAll('input');
-      inputs.forEach(function (input) {
-        // Ô "Giữ bảng biểu" luôn khóa (sắp có); hai ô còn lại chỉ dùng ở chế độ chữ.
-        if (input === imageOption || input === ocrOption) input.disabled = exact;
-      });
+      [imageOption, tableOption, cropOption, ocrOption, preprocessOption]
+        .forEach(function (input) { if (input) input.disabled = exact; });
+      if (mergeOption) mergeOption.disabled = false;
+    }
+  }
+  function invalidateOnChange() {
+    if (!busy && results.length) {
+      clearResults();
+      setProgress(0, 'Đã đổi tùy chọn, bạn chọn lại file PDF giúp mình nhé', '');
     }
   }
   [modeExact, modeText].forEach(function (radio) {
     if (!radio) return;
     radio.addEventListener('change', function () {
       syncModeUI();
-      if (!busy && downloadUrl) {
-        // Đổi chế độ thì file Word cũ không còn đúng kiểu đã chọn, cần chọn lại PDF.
-        URL.revokeObjectURL(downloadUrl);
-        downloadUrl = null;
-        downloadBtn.disabled = true;
-        setProgress(0, 'Đã đổi chế độ, bạn chọn lại file PDF giúp mình nhé');
-      }
+      invalidateOnChange();
     });
   });
+  [imageOption, tableOption, cropOption, ocrOption, preprocessOption, mergeOption]
+    .forEach(function (input) {
+      if (input) input.addEventListener('change', invalidateOnChange);
+    });
   syncModeUI();
 
   chooseBtn.addEventListener('click', function (e) { e.stopPropagation(); fileInput.click(); });
@@ -742,7 +1353,7 @@
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
   });
   fileInput.addEventListener('change', function () {
-    if (fileInput.files && fileInput.files[0]) convert(fileInput.files[0]);
+    if (fileInput.files && fileInput.files.length) convertFiles(fileInput.files);
     fileInput.value = '';
   });
   ['dragenter', 'dragover'].forEach(function (ev) {
@@ -752,16 +1363,16 @@
     dropZone.addEventListener(ev, function (e) { e.preventDefault(); dropZone.classList.remove('dragging'); });
   });
   dropZone.addEventListener('drop', function (e) {
-    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) convert(f);
+    var f = e.dataTransfer && e.dataTransfer.files;
+    if (f && f.length) convertFiles(f);
   });
-  downloadBtn.addEventListener('click', function () {
-    if (!downloadUrl) return;
-    var a = document.createElement('a');
-    a.href = downloadUrl;
-    a.download = downloadName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+  downloadBtn.addEventListener('click', async function () {
+    if (!results.length) return;
+    for (var i = 0; i < results.length; i++) {
+      await downloadResult(results[i], i);
+      if (i + 1 < results.length) {
+        await new Promise(function (r) { setTimeout(r, 450); });
+      }
+    }
   });
 })();
