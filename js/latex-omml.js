@@ -368,6 +368,19 @@
         name === 'nolimits' || name === 'limits') {
       return this.parseAtom();
     }
+    if (name === 'bf' || name === 'rm' || name === 'it' || name === 'displaystyle') {
+      return this.parseAtom();
+    }
+    if (name === 'big' || name === 'Big' || name === 'bigg' || name === 'Bigg' ||
+        name === 'bigl' || name === 'bigr' || name === 'Bigl' || name === 'Bigr' ||
+        name === 'biggl' || name === 'biggr' || name === 'Biggl' || name === 'Biggr') {
+      var nxt = this.peek();
+      if (nxt && nxt.t === 'char' && '()[]|'.indexOf(nxt.v) >= 0) {
+        this.next();
+        return this.run(nxt.v);
+      }
+      return this.parseAtom();
+    }
     throw err('Lệnh LaTeX \\' + name + ' chưa được hỗ trợ. Bạn thử viết theo cách phổ biến hơn, ' +
       'ví dụ \\frac, \\sqrt, \\overrightarrow, \\int, \\sum, \\lim.');
   };
