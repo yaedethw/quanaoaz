@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="css/pdf2word.css?v=6">
+<link rel="stylesheet" href="css/pdf2word.css?v=7">
 </head>
 <body>
 <header class="p2w-header">
@@ -34,7 +34,7 @@
       <li>OCR tiếng Việt cho PDF scan, có tiền xử lý ảnh cho nét chữ rõ hơn</li>
       <li>Giữ bố cục từng dòng, tiêu đề, câu hỏi và đáp án A B C D</li>
       <li>Bảng đơn giản thành bảng Word thật, công thức và bảng biến thiên cắt thành ảnh đúng vị trí</li>
-      <li>Gõ công thức bằng LaTeX, chèn vào nội dung và tải thành công thức Word sửa được</li>
+      <li>AI đọc ảnh công thức thành LaTeX, chèn vào nội dung và tải thành công thức Word sửa được</li>
       <li>Chọn nhiều file cùng lúc, gộp thành một file Word nếu bạn muốn</li>
     </ul>
   </section>
@@ -94,7 +94,7 @@
 
     <button class="p2w-download" id="download-btn" type="button" disabled>Tải file Word</button>
     <div class="p2w-download-list" id="download-list" hidden></div>
-    <p class="p2w-privacy" id="privacy-note">Xử lý trong trình duyệt, không lưu file, không tải lên máy chủ. Chế độ Giữ nguyên văn giống gốc 100% nhưng không sửa chữ được. Chế độ Chữ sửa được: xem trước và sửa chữ ngay trên web trước khi tải; công thức Toán phức tạp trong PDF giữ dạng ảnh cắt đúng vị trí; muốn công thức sửa được, bạn gõ LaTeX ở khung bên dưới rồi chèn vào. Chữ OCR có thể sai dấu ở vài chỗ.</p>
+    <p class="p2w-privacy" id="privacy-note">Xử lý trong trình duyệt, không lưu file, không tải lên máy chủ. Chế độ Giữ nguyên văn giống gốc 100% nhưng không sửa chữ được. Chế độ Chữ sửa được: xem trước và sửa chữ ngay trên web trước khi tải; công thức Toán phức tạp trong PDF giữ dạng ảnh cắt đúng vị trí; muốn công thức sửa được, bạn cho AI đọc ảnh công thức hoặc gõ LaTeX ở khung bên dưới rồi chèn vào. Chữ OCR có thể sai dấu ở vài chỗ.</p>
   </section>
 
 
@@ -102,6 +102,16 @@
     <div class="p2w-latex-head">
       <h2>Chèn công thức LaTeX</h2>
       <p>Gõ hoặc dán mã LaTeX, xem trước ngay bên cạnh. Muốn chèn vào giữa nội dung, bạn đặt con trỏ vào đoạn chữ trong khung xem trước (chế độ <strong>Chữ sửa được</strong>) rồi bấm <strong>Chèn vào nội dung</strong>. Chưa chuyển file thì chèn sẽ tạo tài liệu mới. Khi tải Word, công thức là công thức Word thật, bấm vào sửa được, không phải ảnh.</p>
+    </div>
+    <div class="p2w-formula-ai">
+      <div class="p2w-formula-ai-drop" id="formula-ai-drop" tabindex="0" role="button" aria-label="Chọn ảnh công thức để AI đọc thành LaTeX">
+        <img id="formula-ai-thumb" alt="Ảnh công thức bạn đã chọn" hidden>
+        <p class="p2w-formula-ai-title">AI đọc ảnh công thức thành LaTeX</p>
+        <p class="p2w-formula-ai-sub">Bấm để chọn ảnh, kéo thả ảnh vào đây, hoặc dán ảnh bằng Ctrl+V. Cắt sát một công thức thì AI đọc đúng nhất. Ảnh chạy ngay trong trình duyệt, không gửi đi đâu; lần đầu web tải mô hình AI khoảng 76 MB.</p>
+      </div>
+      <input type="file" id="formula-ai-file" accept="image/*" hidden>
+      <button class="p2w-formula-ai-run" id="formula-ai-run" type="button" disabled>AI đọc công thức</button>
+      <p class="p2w-formula-ai-status" id="formula-ai-status" role="status" hidden></p>
     </div>
     <div class="p2w-latex-chips" aria-label="Công thức mẫu">
       <button type="button" data-latex="\frac{ax+b}{cx+d}">Phân số</button>
@@ -146,7 +156,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="js/latex-omml.js?v=6"></script>
-<script src="js/pdf2word.js?v=6"></script>
+<script src="js/latex-omml.js?v=7"></script>
+<script src="js/pdf2word.js?v=7"></script>
+<script src="js/formula-ai.js?v=7"></script>
 </body>
 </html>
