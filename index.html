@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/pdf2word.css?v=3">
+<link rel="stylesheet" href="css/pdf2word.css?v=4">
 </head>
 <body>
 <header class="p2w-header">
@@ -34,6 +34,24 @@
   <section class="p2w-card" aria-label="Công cụ chuyển PDF sang Word">
     <h2>Bắt đầu chuyển đổi</h2>
 
+    <fieldset class="p2w-modes" aria-label="Chọn chế độ chuyển đổi">
+      <legend>Bạn muốn file Word theo kiểu nào?</legend>
+      <label class="p2w-mode">
+        <input type="radio" name="convert-mode" id="mode-exact" value="exact" checked>
+        <span class="p2w-mode-body">
+          <strong>Giữ nguyên văn</strong>
+          <small>Giống gốc 100%, công thức và bảng biến thiên nguyên vẹn. Mỗi trang là một ảnh nét cao phủ kín trang Word, không sửa chữ bên trong được.</small>
+        </span>
+      </label>
+      <label class="p2w-mode">
+        <input type="radio" name="convert-mode" id="mode-text" value="text">
+        <span class="p2w-mode-body">
+          <strong>Chữ sửa được</strong>
+          <small>Chữ giữ theo từng dòng để chỉnh sửa, PDF scan được OCR tiếng Việt. Công thức phức tạp giữ dạng ảnh trang gốc ở cuối trang.</small>
+        </span>
+      </label>
+    </fieldset>
+
     <div class="p2w-drop" id="drop-zone" tabindex="0" role="button" aria-label="Kéo thả hoặc chọn file PDF">
       <div class="p2w-file-icons" aria-hidden="true">
         <span class="file-icon pdf-icon">PDF</span>
@@ -50,7 +68,7 @@
     <p class="p2w-error" id="error-box" role="alert" hidden></p>
 
     <div class="p2w-options-progress">
-      <div class="p2w-options">
+      <div class="p2w-options" id="text-options">
         <label class="p2w-option"><input type="checkbox" id="image-option" checked> Giữ hình ảnh <em>ảnh trang gốc</em></label>
         <label class="p2w-option"><input type="checkbox" checked disabled> Giữ bảng biểu <em>sắp có</em></label>
         <label class="p2w-option"><input type="checkbox" id="ocr-option"> OCR PDF scan <em>tiếng Việt</em></label>
@@ -63,7 +81,7 @@
     </div>
 
     <button class="p2w-download" id="download-btn" type="button" disabled>Tải file Word</button>
-    <p class="p2w-privacy">Xử lý trong trình duyệt, không lưu file. Chữ được giữ theo từng dòng, hình ảnh được chèn vào Word; PDF scan kèm ảnh trang gốc ở cuối mỗi trang để công thức và bảng biến thiên còn nguyên. Lưu ý: công thức Toán phức tạp chưa thành chữ chỉnh sửa được, và chữ OCR có thể sai dấu ở vài chỗ.</p>
+    <p class="p2w-privacy" id="privacy-note">Xử lý trong trình duyệt, không lưu file. Chế độ Giữ nguyên văn cho file Word giống gốc 100% nhưng không sửa chữ được. Muốn sửa chữ thì chọn Chữ sửa được: chữ giữ theo từng dòng, PDF scan kèm ảnh trang gốc ở cuối mỗi trang; công thức Toán phức tạp chưa thành chữ chỉnh sửa được và chữ OCR có thể sai dấu ở vài chỗ.</p>
   </section>
 </main>
 
@@ -73,6 +91,6 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
-<script src="js/pdf2word.js?v=3"></script>
+<script src="js/pdf2word.js?v=4"></script>
 </body>
 </html>
