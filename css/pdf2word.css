@@ -36,6 +36,8 @@ a{color:inherit}
 .p2w-option{display:flex;align-items:center;gap:10px;font-size:17px}
 .p2w-option input{width:21px;height:21px;accent-color:var(--brown)}
 .p2w-option em{font-size:12px;font-style:normal;color:var(--brown);border:1px solid var(--line);border-radius:999px;padding:2px 8px;background:#fbf1df}
+.p2w-ocr-note{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
+.p2w-option input:not(:disabled){cursor:pointer}
 .p2w-progress-label{font-weight:700;margin:0 0 10px}
 .p2w-progress{height:14px;background:#dbe1ea;border-radius:999px;overflow:hidden}
 .p2w-progress-bar{height:100%;width:0;background:var(--brown);border-radius:999px;transition:width .25s}
