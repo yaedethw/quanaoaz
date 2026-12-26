@@ -8,7 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/pdf2word.css?v=5">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="css/pdf2word.css?v=6">
 </head>
 <body>
 <header class="p2w-header">
@@ -33,6 +34,7 @@
       <li>OCR tiếng Việt cho PDF scan, có tiền xử lý ảnh cho nét chữ rõ hơn</li>
       <li>Giữ bố cục từng dòng, tiêu đề, câu hỏi và đáp án A B C D</li>
       <li>Bảng đơn giản thành bảng Word thật, công thức và bảng biến thiên cắt thành ảnh đúng vị trí</li>
+      <li>Gõ công thức bằng LaTeX, chèn vào nội dung và tải thành công thức Word sửa được</li>
       <li>Chọn nhiều file cùng lúc, gộp thành một file Word nếu bạn muốn</li>
     </ul>
   </section>
@@ -92,7 +94,40 @@
 
     <button class="p2w-download" id="download-btn" type="button" disabled>Tải file Word</button>
     <div class="p2w-download-list" id="download-list" hidden></div>
-    <p class="p2w-privacy" id="privacy-note">Xử lý trong trình duyệt, không lưu file, không tải lên máy chủ. Chế độ Giữ nguyên văn giống gốc 100% nhưng không sửa chữ được. Chế độ Chữ sửa được: xem trước và sửa chữ ngay trên web trước khi tải; công thức Toán phức tạp giữ dạng ảnh cắt đúng vị trí, chưa thành chữ chỉnh sửa được, và chữ OCR có thể sai dấu ở vài chỗ.</p>
+    <p class="p2w-privacy" id="privacy-note">Xử lý trong trình duyệt, không lưu file, không tải lên máy chủ. Chế độ Giữ nguyên văn giống gốc 100% nhưng không sửa chữ được. Chế độ Chữ sửa được: xem trước và sửa chữ ngay trên web trước khi tải; công thức Toán phức tạp trong PDF giữ dạng ảnh cắt đúng vị trí; muốn công thức sửa được, bạn gõ LaTeX ở khung bên dưới rồi chèn vào. Chữ OCR có thể sai dấu ở vài chỗ.</p>
+  </section>
+
+
+  <section class="p2w-latex" id="latex-section" aria-label="Chèn công thức LaTeX">
+    <div class="p2w-latex-head">
+      <h2>Chèn công thức LaTeX</h2>
+      <p>Gõ hoặc dán mã LaTeX, xem trước ngay bên cạnh. Muốn chèn vào giữa nội dung, bạn đặt con trỏ vào đoạn chữ trong khung xem trước (chế độ <strong>Chữ sửa được</strong>) rồi bấm <strong>Chèn vào nội dung</strong>. Chưa chuyển file thì chèn sẽ tạo tài liệu mới. Khi tải Word, công thức là công thức Word thật, bấm vào sửa được, không phải ảnh.</p>
+    </div>
+    <div class="p2w-latex-chips" aria-label="Công thức mẫu">
+      <button type="button" data-latex="\frac{ax+b}{cx+d}">Phân số</button>
+      <button type="button" data-latex="\sqrt{x^2+1}">Căn</button>
+      <button type="button" data-latex="\overrightarrow{BA}">Vectơ</button>
+      <button type="button" data-latex="\int_a^b f(x)\,dx">Tích phân</button>
+      <button type="button" data-latex="\sum_{i=1}^n i^2">Tổng</button>
+      <button type="button" data-latex="\lim_{x \to 0} \frac{\sin x}{x}">Giới hạn</button>
+    </div>
+    <div class="p2w-latex-grid">
+      <label class="p2w-latex-field">
+        <span>Mã LaTeX</span>
+        <textarea id="latex-input" rows="3" spellcheck="false" placeholder="Ví dụ: \frac{ax+b}{cx+d}"></textarea>
+      </label>
+      <div class="p2w-latex-field">
+        <span>Xem trước công thức</span>
+        <div class="p2w-latex-preview" id="latex-preview">Công thức sẽ hiện ở đây</div>
+      </div>
+    </div>
+    <p class="p2w-error" id="latex-error" role="alert" hidden></p>
+    <p class="p2w-latex-status" id="latex-status" hidden></p>
+    <div class="p2w-latex-actions">
+      <button class="p2w-latex-insert" id="latex-insert-btn" type="button">Chèn vào nội dung</button>
+      <button class="p2w-latex-only" id="latex-only-btn" type="button">Tải Word chỉ chứa công thức</button>
+    </div>
+    <p class="p2w-latex-note">Hỗ trợ lệnh phổ biến: \frac, \sqrt, lũy thừa ^, chỉ số _, \overrightarrow, \int, \sum, \prod, \lim, chữ Hy Lạp và ký hiệu Toán thông dụng. Lệnh lạ hoặc thiếu dấu ngoặc sẽ được báo rõ để bạn sửa.</p>
   </section>
 
   <section class="p2w-preview" id="preview-section" hidden aria-label="Xem trước nội dung chuyển đổi">
@@ -110,6 +145,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
-<script src="js/pdf2word.js?v=5"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="js/latex-omml.js?v=6"></script>
+<script src="js/pdf2word.js?v=6"></script>
 </body>
 </html>
