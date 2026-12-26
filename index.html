@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
 
@@ -24,7 +24,7 @@
   <div class="actions">
     <button class="action-btn" id="search-btn" type="button">TÌM KIẾM</button>
     <button class="action-btn" id="cart-btn" type="button">GIỎ HÀNG (<span id="cart-count">0</span>)</button>
-    <button class="action-btn" type="button">TÀI KHOẢN</button>
+    <button class="action-btn" id="account-btn" type="button">TÀI KHOẢN</button>
     <button class="burger" id="burger" type="button" aria-label="Mở menu">☰</button>
   </div>
 </header>
@@ -126,7 +126,71 @@
   <p class="copyright">© 2026 QUANAOAZ</p>
 </footer>
 
+<!-- Hộp đăng nhập / đăng ký QUANAOAZ CLUB -->
+<div class="auth-overlay" id="auth-overlay" hidden>
+  <div class="auth-brand-strip"><p>QUANAOAZ CLUB</p><span>Ưu đãi hội viên · Tích điểm · Đổi size 7 ngày</span></div>
+  <div class="auth-box" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <button class="auth-close" id="auth-close" type="button" aria-label="Đóng">×</button>
+    <p class="auth-logo">QUANAOAZ<span>CLUB</span></p>
+
+    <form id="auth-email-form" novalidate>
+      <h2 class="auth-title" id="auth-title">ĐĂNG NHẬP HOẶC<br>ĐĂNG KÝ</h2>
+      <p class="auth-benefit">Ưu đãi hội viên · Tích điểm · Đổi size 7 ngày</p>
+
+      <div class="auth-social">
+        <button type="button" class="social-btn social-google" data-provider="Google" aria-label="Đăng nhập bằng Google">G</button>
+        <button type="button" class="social-btn social-facebook" data-provider="Facebook" aria-label="Đăng nhập bằng Facebook">f</button>
+        <button type="button" class="social-btn social-apple" data-provider="Apple" aria-label="Đăng nhập bằng Apple">Apple</button>
+      </div>
+
+      <label class="auth-field">
+        <span>ĐỊA CHỈ EMAIL *</span>
+        <input type="email" id="auth-email" autocomplete="email" placeholder="ĐỊA CHỈ EMAIL *">
+      </label>
+      <p class="auth-error" id="auth-email-error" hidden></p>
+
+      <label class="auth-check">
+        <input type="checkbox" id="auth-age">
+        <span>Tôi trên 16 tuổi *</span>
+      </label>
+      <label class="auth-check">
+        <input type="checkbox" id="auth-terms">
+        <span>Đồng ý <u>Chính sách Bảo mật</u> &amp; <u>Điều khoản</u> QUANAOAZ CLUB *</span>
+      </label>
+      <label class="auth-check">
+        <input type="checkbox" id="auth-marketing">
+        <span>Đồng ý nhận quảng cáo, khuyến mại</span>
+      </label>
+      <label class="auth-check">
+        <input type="checkbox" id="auth-sharing">
+        <span>Đồng ý chia sẻ dữ liệu cá nhân theo chính sách</span>
+      </label>
+      <p class="auth-error" id="auth-check-error" hidden></p>
+      <p class="auth-notice" id="auth-notice" hidden></p>
+
+      <button class="auth-submit" type="submit">TIẾP TỤC</button>
+    </form>
+
+    <form id="auth-password-form" novalidate hidden>
+      <h2 class="auth-title">NHẬP MẬT KHẨU</h2>
+      <p class="auth-benefit">Bạn đang đăng nhập hoặc đăng ký bằng email<br><strong id="auth-email-shown"></strong></p>
+      <button class="auth-back" id="auth-back" type="button">← Quay lại sửa email</button>
+
+      <label class="auth-field auth-field-password">
+        <span>MẬT KHẨU *</span>
+        <input type="password" id="auth-password" autocomplete="current-password" placeholder="MẬT KHẨU *">
+        <button type="button" id="auth-toggle-password">Hiện</button>
+      </label>
+      <p class="auth-error" id="auth-password-error" hidden></p>
+      <p class="auth-notice" id="auth-password-notice" hidden></p>
+
+      <button class="auth-submit" type="submit">ĐĂNG NHẬP</button>
+      <p class="auth-forgot"><a href="#" id="auth-forgot">Quên mật khẩu?</a></p>
+    </form>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
-<script src="js/main.js?v=1"></script>
+<script src="js/main.js?v=3"></script>
 </body>
 </html>
