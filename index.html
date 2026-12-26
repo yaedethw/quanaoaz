@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/pdf2word.css?v=2">
+<link rel="stylesheet" href="css/pdf2word.css?v=3">
 </head>
 <body>
 <header class="p2w-header">
@@ -51,7 +51,7 @@
 
     <div class="p2w-options-progress">
       <div class="p2w-options">
-        <label class="p2w-option"><input type="checkbox" checked disabled> Giữ hình ảnh <em>sắp có</em></label>
+        <label class="p2w-option"><input type="checkbox" id="image-option" checked> Giữ hình ảnh <em>ảnh trang gốc</em></label>
         <label class="p2w-option"><input type="checkbox" checked disabled> Giữ bảng biểu <em>sắp có</em></label>
         <label class="p2w-option"><input type="checkbox" id="ocr-option"> OCR PDF scan <em>tiếng Việt</em></label>
         <p class="p2w-ocr-note">Trang scan không có chữ sẽ tự OCR. Tick ô này để OCR mọi trang. OCR lâu hơn chuyển thường, bạn chờ chút nhé.</p>
@@ -63,7 +63,7 @@
     </div>
 
     <button class="p2w-download" id="download-btn" type="button" disabled>Tải file Word</button>
-    <p class="p2w-privacy">Xử lý trong trình duyệt, không lưu file. PDF scan được OCR tiếng Việt ngay trên máy của bạn; lần OCR đầu tiên cần tải bộ nhận diện nên sẽ lâu hơn. Giữ hình ảnh và bảng biểu đang làm tiếp.</p>
+    <p class="p2w-privacy">Xử lý trong trình duyệt, không lưu file. Chữ được giữ theo từng dòng, hình ảnh được chèn vào Word; PDF scan kèm ảnh trang gốc ở cuối mỗi trang để công thức và bảng biến thiên còn nguyên. Lưu ý: công thức Toán phức tạp chưa thành chữ chỉnh sửa được, và chữ OCR có thể sai dấu ở vài chỗ.</p>
   </section>
 </main>
 
@@ -73,6 +73,6 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
-<script src="js/pdf2word.js?v=2"></script>
+<script src="js/pdf2word.js?v=3"></script>
 </body>
 </html>
