@@ -11,6 +11,9 @@
   var downloadBtn = document.getElementById('download-btn');
   var ocrOption = document.getElementById('ocr-option');
   var imageOption = document.getElementById('image-option');
+  var modeExact = document.getElementById('mode-exact');
+  var modeText = document.getElementById('mode-text');
+  var textOptions = document.getElementById('text-options');
   var downloadUrl = null;
   var downloadName = 'tai-lieu.docx';
   var busy = false;
@@ -486,6 +489,60 @@
     return runs;
   }
 
+  // --- Chế độ Giữ nguyên văn: mỗi trang PDF thành một ảnh nét cao phủ kín trang Word ---
+  // Giống gốc 100% (công thức, bảng biến thiên, bố cục), đổi lại không sửa chữ được.
+  async function renderPageExactImage(page) {
+    var base = page.getViewport({ scale: 1 });
+    var scale = Math.min(3.2, Math.max(2, 1900 / base.width));
+    var viewport = page.getViewport({ scale: scale });
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+    var blob = await new Promise(function (resolve) {
+      canvas.toBlob(resolve, 'image/jpeg', 0.92);
+    });
+    canvas.width = 0;
+    canvas.height = 0;
+    if (!blob) throw new Error('exact-render-failed');
+    var buf = await blob.arrayBuffer();
+    return { data: new Uint8Array(buf), widthPt: base.width, heightPt: base.height };
+  }
+
+  function buildExactDocx(pages) {
+    var d = window.docx;
+    var sections = pages.map(function (pg) {
+      // Kích thước trang Word khớp đúng trang PDF, lề 0, ảnh phủ kín trang.
+      // Trừ 2px chiều cao để ảnh không tràn sang trang trống kế tiếp.
+      var imgW = Math.round(pg.widthPt * 96 / 72);
+      var imgH = Math.max(1, Math.round(pg.heightPt * 96 / 72) - 2);
+      return {
+        properties: {
+          page: {
+            size: {
+              width: Math.round(pg.widthPt * 20),
+              height: Math.round(pg.heightPt * 20)
+            },
+            margin: { top: 0, bottom: 0, left: 0, right: 0, header: 0, footer: 0 }
+          }
+        },
+        children: [new d.Paragraph({
+          alignment: d.AlignmentType.CENTER,
+          spacing: { before: 0, after: 0, line: 240, lineRule: d.LineRuleType.AUTO },
+          children: [new d.ImageRun({
+            data: pg.data, type: 'jpg',
+            transformation: { width: imgW, height: imgH }
+          })]
+        })]
+      };
+    });
+    var doc = new d.Document({ sections: sections });
+    return d.Packer.toBlob(doc);
+  }
+
   function buildDocx(pagesBlocks) {
     var d = window.docx;
     var children = [];
@@ -571,6 +628,26 @@
       var buf = await file.arrayBuffer();
       var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
       fileInfo.textContent = 'Đã chọn: ' + file.name + ' (' + fmtSize(file.size) + ') · ' + pdf.numPages + ' trang';
+      var exactMode = !modeText || !modeText.checked;
+      if (exactMode) {
+        var exactPages = [];
+        for (var ep = 1; ep <= pdf.numPages; ep++) {
+          setProgress(4 + Math.round(((ep - 1) / pdf.numPages) * 86),
+            'Đang giữ nguyên văn… trang ' + ep + '/' + pdf.numPages);
+          var exactPage = await pdf.getPage(ep);
+          exactPages.push(await renderPageExactImage(exactPage));
+          setProgress(4 + Math.round((ep / pdf.numPages) * 86),
+            'Đang giữ nguyên văn… trang ' + ep + '/' + pdf.numPages);
+        }
+        setProgress(94, 'Đang tạo file Word…');
+        var exactBlob = await buildExactDocx(exactPages);
+        downloadUrl = URL.createObjectURL(exactBlob);
+        downloadName = file.name.replace(/\.pdf$/i, '') + '.docx';
+        downloadBtn.disabled = false;
+        setProgress(100, 'Giữ nguyên văn xong · ' + pdf.numPages +
+          ' trang · giống gốc 100%, không sửa chữ được');
+        return;
+      }
       var forceOcr = !!(ocrOption && ocrOption.checked);
       var keepImages = !imageOption || imageOption.checked;
       var pagesBlocks = [];
@@ -632,6 +709,32 @@
       busy = false;
     }
   }
+
+  function syncModeUI() {
+    var exact = !modeText || !modeText.checked;
+    if (textOptions) {
+      textOptions.classList.toggle('is-disabled', exact);
+      var inputs = textOptions.querySelectorAll('input');
+      inputs.forEach(function (input) {
+        // Ô "Giữ bảng biểu" luôn khóa (sắp có); hai ô còn lại chỉ dùng ở chế độ chữ.
+        if (input === imageOption || input === ocrOption) input.disabled = exact;
+      });
+    }
+  }
+  [modeExact, modeText].forEach(function (radio) {
+    if (!radio) return;
+    radio.addEventListener('change', function () {
+      syncModeUI();
+      if (!busy && downloadUrl) {
+        // Đổi chế độ thì file Word cũ không còn đúng kiểu đã chọn, cần chọn lại PDF.
+        URL.revokeObjectURL(downloadUrl);
+        downloadUrl = null;
+        downloadBtn.disabled = true;
+        setProgress(0, 'Đã đổi chế độ, bạn chọn lại file PDF giúp mình nhé');
+      }
+    });
+  });
+  syncModeUI();
 
   chooseBtn.addEventListener('click', function (e) { e.stopPropagation(); fileInput.click(); });
   dropZone.addEventListener('click', function () { fileInput.click(); });
