@@ -133,3 +133,16 @@ a{color:inherit}
   .p2w-latex-grid{grid-template-columns:1fr}
   .p2w-latex-actions button{width:100%}
 }
+.p2w-formula-ai{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:stretch;margin:0 0 22px}
+.p2w-formula-ai-drop{border:2px dashed var(--brown);border-radius:8px;background:#fbf6ec;padding:20px 24px;cursor:pointer;text-align:center;transition:background .15s,border-color .15s}
+.p2w-formula-ai-drop:hover,.p2w-formula-ai-drop.dragging{background:#f3e4cf}
+.p2w-formula-ai-drop:focus-visible{outline:3px solid rgba(147,64,15,.35);outline-offset:3px}
+.p2w-formula-ai-drop img{max-width:100%;max-height:120px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px;margin:0 auto 10px;display:block}
+.p2w-formula-ai-title{font-size:20px;font-weight:700;margin:0 0 6px}
+.p2w-formula-ai-sub{color:var(--muted);margin:0;line-height:1.55}
+.p2w-formula-ai-run{border:0;border-radius:4px;background:var(--brown);color:#fff;padding:16px 30px;font:inherit;font-size:18px;font-weight:700;cursor:pointer}
+.p2w-formula-ai-run:hover:not(:disabled){background:var(--brown-dark)}
+.p2w-formula-ai-run:disabled{opacity:.38;cursor:not-allowed}
+.p2w-formula-ai-status{grid-column:1/-1;background:#eef6e9;color:#2e5b1e;border:1px solid #bcd8ae;border-radius:6px;padding:12px 16px;font-weight:600;margin:0}
+.p2w-formula-ai-status.is-error{background:#fdecec;color:#8c1d1d;border-color:#f0b4b4}
+@media(max-width:900px){.p2w-formula-ai{grid-template-columns:1fr}.p2w-formula-ai-run{width:100%}}
