@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>QUANAOAZ — Chuyển PDF sang Word</title>
-<meta name="description" content="Chuyển file PDF sang Word .docx ngay trong trình duyệt tại QUANAOAZ, không tải file lên máy chủ.">
+<meta name="description" content="Chuyển file PDF sang Word .docx ngay trong trình duyệt tại QUANAOAZ: giữ nguyên văn hoặc chữ sửa được, OCR tiếng Việt, giữ bố cục, bảng và công thức dạng ảnh. Không tải file lên máy chủ.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/pdf2word.css?v=4">
+<link rel="stylesheet" href="css/pdf2word.css?v=5">
 </head>
 <body>
 <header class="p2w-header">
@@ -23,12 +23,18 @@
 <main class="p2w-main">
   <section class="p2w-intro">
     <h1>Từ PDF<br>thành Word,<br>đẹp như bản in.</h1>
-    <p class="p2w-lead">Chuyển tài liệu học tập, hợp đồng và báo cáo sang .docx để chỉnh sửa thoải mái, ngay trong trình duyệt của bạn.</p>
+    <p class="p2w-lead">Chuyển tài liệu học tập, đề thi, hợp đồng và báo cáo sang .docx để chỉnh sửa thoải mái, ngay trong trình duyệt của bạn.</p>
     <ol class="p2w-steps" id="huong-dan">
       <li><span>01</span> Thả file PDF</li>
-      <li><span>02</span> Chọn tùy chọn</li>
+      <li><span>02</span> Xem trước, sửa chữ</li>
       <li><span>03</span> Tải Word về</li>
     </ol>
+    <ul class="p2w-features">
+      <li>OCR tiếng Việt cho PDF scan, có tiền xử lý ảnh cho nét chữ rõ hơn</li>
+      <li>Giữ bố cục từng dòng, tiêu đề, câu hỏi và đáp án A B C D</li>
+      <li>Bảng đơn giản thành bảng Word thật, công thức và bảng biến thiên cắt thành ảnh đúng vị trí</li>
+      <li>Chọn nhiều file cùng lúc, gộp thành một file Word nếu bạn muốn</li>
+    </ul>
   </section>
 
   <section class="p2w-card" aria-label="Công cụ chuyển PDF sang Word">
@@ -47,7 +53,7 @@
         <input type="radio" name="convert-mode" id="mode-text" value="text">
         <span class="p2w-mode-body">
           <strong>Chữ sửa được</strong>
-          <small>Chữ giữ theo từng dòng để chỉnh sửa, PDF scan được OCR tiếng Việt. Công thức phức tạp giữ dạng ảnh trang gốc ở cuối trang.</small>
+          <small>Chữ giữ theo từng dòng để chỉnh sửa, PDF scan được OCR tiếng Việt. Bảng thành bảng thật, công thức phức tạp cắt thành ảnh đúng vị trí.</small>
         </span>
       </label>
     </fieldset>
@@ -59,9 +65,9 @@
         <span class="file-icon doc-icon">DOC</span>
       </div>
       <p class="p2w-drop-title">Kéo thả file PDF vào đây</p>
-      <p class="p2w-drop-sub">hoặc bấm nút bên dưới · tối đa 50 MB</p>
+      <p class="p2w-drop-sub">hoặc bấm nút bên dưới · chọn được nhiều file · mỗi file tối đa 50 MB</p>
       <button class="p2w-choose" id="choose-btn" type="button">Chọn file PDF</button>
-      <input type="file" id="file-input" accept="application/pdf,.pdf" hidden>
+      <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden>
     </div>
 
     <p class="p2w-file-info" id="file-info" hidden></p>
@@ -70,18 +76,31 @@
     <div class="p2w-options-progress">
       <div class="p2w-options" id="text-options">
         <label class="p2w-option"><input type="checkbox" id="image-option" checked> Giữ hình ảnh <em>ảnh trang gốc</em></label>
-        <label class="p2w-option"><input type="checkbox" checked disabled> Giữ bảng biểu <em>sắp có</em></label>
+        <label class="p2w-option"><input type="checkbox" id="table-option" checked> Giữ bảng biểu <em>bảng Word thật</em></label>
+        <label class="p2w-option"><input type="checkbox" id="crop-option" checked> Cắt công thức thành ảnh <em>đúng vị trí</em></label>
         <label class="p2w-option"><input type="checkbox" id="ocr-option"> OCR PDF scan <em>tiếng Việt</em></label>
-        <p class="p2w-ocr-note">Trang scan không có chữ sẽ tự OCR. Tick ô này để OCR mọi trang. OCR lâu hơn chuyển thường, bạn chờ chút nhé.</p>
+        <label class="p2w-option"><input type="checkbox" id="preprocess-option" checked> Tiền xử lý ảnh trước OCR <em>nét hơn</em></label>
+        <label class="p2w-option"><input type="checkbox" id="merge-option" checked> Gộp nhiều file thành một Word</label>
+        <p class="p2w-ocr-note">Trang scan không có chữ sẽ tự OCR. Tick ô OCR để OCR mọi trang. OCR lâu hơn chuyển thường, bạn chờ chút nhé.</p>
       </div>
       <div class="p2w-progress-wrap">
         <p class="p2w-progress-label" id="progress-label">Chưa chọn file</p>
         <div class="p2w-progress"><div class="p2w-progress-bar" id="progress-bar"></div></div>
+        <p class="p2w-progress-detail" id="progress-detail"></p>
       </div>
     </div>
 
     <button class="p2w-download" id="download-btn" type="button" disabled>Tải file Word</button>
-    <p class="p2w-privacy" id="privacy-note">Xử lý trong trình duyệt, không lưu file. Chế độ Giữ nguyên văn cho file Word giống gốc 100% nhưng không sửa chữ được. Muốn sửa chữ thì chọn Chữ sửa được: chữ giữ theo từng dòng, PDF scan kèm ảnh trang gốc ở cuối mỗi trang; công thức Toán phức tạp chưa thành chữ chỉnh sửa được và chữ OCR có thể sai dấu ở vài chỗ.</p>
+    <div class="p2w-download-list" id="download-list" hidden></div>
+    <p class="p2w-privacy" id="privacy-note">Xử lý trong trình duyệt, không lưu file, không tải lên máy chủ. Chế độ Giữ nguyên văn giống gốc 100% nhưng không sửa chữ được. Chế độ Chữ sửa được: xem trước và sửa chữ ngay trên web trước khi tải; công thức Toán phức tạp giữ dạng ảnh cắt đúng vị trí, chưa thành chữ chỉnh sửa được, và chữ OCR có thể sai dấu ở vài chỗ.</p>
+  </section>
+
+  <section class="p2w-preview" id="preview-section" hidden aria-label="Xem trước nội dung chuyển đổi">
+    <div class="p2w-preview-head">
+      <h2>Xem trước nội dung</h2>
+      <p id="preview-note">Bạn bấm vào chữ để sửa trực tiếp, sửa xong bấm Tải file Word là bản sửa được lưu vào file.</p>
+    </div>
+    <div class="p2w-preview-body" id="preview-body"></div>
   </section>
 </main>
 
@@ -91,6 +110,6 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
-<script src="js/pdf2word.js?v=4"></script>
+<script src="js/pdf2word.js?v=5"></script>
 </body>
 </html>
