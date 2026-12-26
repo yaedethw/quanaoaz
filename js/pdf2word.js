@@ -23,8 +23,15 @@
   var previewSection = document.getElementById('preview-section');
   var previewBody = document.getElementById('preview-body');
   var previewNote = document.getElementById('preview-note');
+  var latexInput = document.getElementById('latex-input');
+  var latexPreview = document.getElementById('latex-preview');
+  var latexError = document.getElementById('latex-error');
+  var latexStatus = document.getElementById('latex-status');
+  var latexInsertBtn = document.getElementById('latex-insert-btn');
+  var latexOnlyBtn = document.getElementById('latex-only-btn');
   var results = [];
   var previewUrls = [];
+  var lastCaret = null;
   var busy = false;
 
   if (window.pdfjsLib) {
@@ -52,6 +59,7 @@
     previewUrls.forEach(function (u) { URL.revokeObjectURL(u); });
     results = [];
     previewUrls = [];
+    lastCaret = null;
     if (previewBody) previewBody.innerHTML = '';
     if (previewSection) previewSection.hidden = true;
     if (downloadList) { downloadList.innerHTML = ''; downloadList.hidden = true; }
@@ -919,7 +927,20 @@
           var runs = [];
           (b.lines || []).forEach(function (line, i) {
             if (i > 0) runs.push(new d.TextRun({ break: 1 }));
-            lineRuns(d, line, 26).forEach(function (r) { runs.push(r); });
+            if (line.segments && line.segments.length) {
+              line.segments.forEach(function (seg) {
+                if (seg.latex) {
+                  runs.push(new d.Math({
+                    children: window.P2W_Latex.parseToMath(seg.latex, d)
+                  }));
+                } else if (seg.text) {
+                  lineRuns(d, { text: seg.text, bold: line.bold, note: line.note }, 26)
+                    .forEach(function (r) { runs.push(r); });
+                }
+              });
+            } else {
+              lineRuns(d, line, 26).forEach(function (r) { runs.push(r); });
+            }
           });
           var allCenter = (b.lines || []).length > 0 &&
             (b.lines || []).every(function (l) { return l.align === 'center'; });
@@ -979,7 +1000,7 @@
     if (previewNote) {
       previewNote.textContent = exact
         ? 'Chế độ Giữ nguyên văn: mỗi trang là ảnh giống gốc 100%, không sửa chữ được. Muốn sửa chữ, bạn chọn chế độ Chữ sửa được rồi chọn lại file nhé.'
-        : 'Bạn bấm vào chữ để sửa trực tiếp, sửa xong bấm Tải file Word là bản sửa được lưu vào file. Ảnh công thức và bảng biến thiên giữ nguyên dạng ảnh.';
+        : 'Bạn bấm vào chữ để sửa trực tiếp. Muốn thêm công thức sửa được, đặt con trỏ vào đoạn chữ rồi dùng khung LaTeX ở trên. Ảnh công thức và bảng biến thiên trong PDF giữ nguyên dạng ảnh.';
     }
     results.forEach(function (result, ri) {
       if (results.length > 1) {
@@ -1038,14 +1059,25 @@
               var allCenter = (b.lines || []).length > 0 &&
                 (b.lines || []).every(function (l) { return l.align === 'center'; });
               if (allCenter) el.className = 'center';
-              el.textContent = (b.lines || []).map(function (l) {
-                return l.text.replace(/\t/g, '    ');
-              }).join('\n');
+              (b.lines || []).forEach(function (l, li) {
+                if (li > 0) el.appendChild(document.createElement('br'));
+                if (l.segments && l.segments.length) {
+                  l.segments.forEach(function (seg) {
+                    if (seg.latex) el.appendChild(makeFormulaSpan(seg.latex));
+                    else if (seg.text) {
+                      el.appendChild(document.createTextNode(seg.text.replace(/\t/g, '    ')));
+                    }
+                  });
+                } else {
+                  el.appendChild(document.createTextNode((l.text || '').replace(/\t/g, '    ')));
+                }
+              });
               el.contentEditable = 'true';
             }
             if (el) {
               if (b.type !== 'table') {
                 el.dataset.r = ri; el.dataset.p = pi; el.dataset.b = bi;
+                el.dataset.bt = b.type;
               }
               pageEl.appendChild(el);
             }
@@ -1080,12 +1112,18 @@
       } else if (block.type === 'heading' || block.type === 'note') {
         block.text = el.innerText.trim();
       } else if (block.type === 'paragraph') {
-        var newLines = el.innerText.replace(/\r/g, '').split('\n');
-        block.lines = newLines.map(function (text, i) {
+        var domLines = domToLines(el);
+        block.lines = domLines.map(function (segments, i) {
           var old = block.lines[i] || {};
-          return { text: text, bold: !!old.bold, align: old.align || 'left', note: !!old.note };
+          return {
+            text: segments.map(function (seg) { return seg.text || ''; }).join(''),
+            segments: segments,
+            bold: !!old.bold, align: old.align || 'left', note: !!old.note
+          };
         }).filter(function (l, i, arr) {
-          return l.text.trim() || (i > 0 && i < arr.length - 1);
+          return l.text.trim() ||
+            l.segments.some(function (seg) { return !!seg.latex; }) ||
+            (i > 0 && i < arr.length - 1);
         });
       }
     });
@@ -1375,4 +1413,244 @@
       }
     }
   });
+
+  // --- Khung LaTeX: xem trước, chèn vào nội dung, tải Word công thức sửa được ---
+  function makeFormulaSpan(latex) {
+    var span = document.createElement('span');
+    span.className = 'p2w-formula';
+    span.contentEditable = 'false';
+    span.dataset.latex = latex;
+    span.title = 'Công thức LaTeX: ' + latex;
+    if (window.katex) {
+      try {
+        window.katex.render(latex, span, { throwOnError: true });
+        return span;
+      } catch (e) { /* rơi xuống hiện mã thô */ }
+    }
+    span.textContent = latex;
+    return span;
+  }
+
+  // Đọc một đoạn xem trước thành các dòng gồm đoạn chữ và công thức LaTeX.
+  function domToLines(el) {
+    var lines = [[]];
+    function cur() { return lines[lines.length - 1]; }
+    function pushText(text) {
+      String(text).replace(/\r/g, '').split('\n').forEach(function (part, i) {
+        if (i > 0) lines.push([]);
+        if (!part) return;
+        var segs = cur();
+        var last = segs[segs.length - 1];
+        if (last && typeof last.text === 'string') last.text += part;
+        else segs.push({ text: part });
+      });
+    }
+    function walk(node) {
+      if (node.nodeType === 3) { pushText(node.nodeValue); return; }
+      if (node.nodeType !== 1) return;
+      if (node.classList && node.classList.contains('p2w-formula')) {
+        cur().push({ latex: node.dataset.latex || '' });
+        return;
+      }
+      if (node.tagName === 'BR') { lines.push([]); return; }
+      var blocky = /^(DIV|P|LI)$/.test(node.tagName);
+      if (blocky && cur().length) lines.push([]);
+      Array.prototype.forEach.call(node.childNodes, walk);
+      if (blocky) lines.push([]);
+    }
+    Array.prototype.forEach.call(el.childNodes, walk);
+    while (lines.length > 1 && !lines[0].length) lines.shift();
+    while (lines.length > 1 && !lines[lines.length - 1].length) lines.pop();
+    return lines;
+  }
+
+  function latexShowError(msg) {
+    if (!latexError) return;
+    latexError.textContent = msg || '';
+    latexError.hidden = !msg;
+  }
+  function latexShowStatus(msg) {
+    if (!latexStatus) return;
+    latexStatus.textContent = msg || '';
+    latexStatus.hidden = !msg;
+  }
+  function currentLatex() {
+    return latexInput ? latexInput.value.trim()
+      .replace(/^\$\$?/, '').replace(/\$\$?$/, '').trim() : '';
+  }
+  function updateLatexPreview() {
+    if (!latexPreview) return;
+    var latex = currentLatex();
+    latexShowStatus('');
+    if (!latex) {
+      latexPreview.textContent = 'Công thức sẽ hiện ở đây';
+      latexShowError('');
+      return;
+    }
+    try {
+      if (!window.P2W_Latex) throw new Error('Bộ chuyển LaTeX chưa tải xong, bạn chờ ít giây rồi thử lại nhé.');
+      window.P2W_Latex.validate(latex);
+    } catch (e) {
+      latexPreview.textContent = 'Công thức chưa đúng, bạn xem dòng báo lỗi bên dưới nhé';
+      latexShowError(e.message);
+      return;
+    }
+    latexShowError('');
+    if (window.katex) {
+      try {
+        window.katex.render(latex, latexPreview, { throwOnError: true, displayMode: true });
+        return;
+      } catch (e) {
+        latexPreview.textContent = latex;
+        latexShowError('Mã LaTeX này xem trước chưa vẽ được, bạn kiểm tra lại dấu ngoặc và tên lệnh nhé.');
+        return;
+      }
+    }
+    latexPreview.textContent = latex;
+  }
+
+  function markResultDirty(result) {
+    result.dirty = true;
+    if (results.length === 1) downloadBtn.textContent = 'Tải file Word (bản đã sửa)';
+  }
+
+  function insertLatex() {
+    var latex = currentLatex();
+    latexShowStatus('');
+    try {
+      if (!window.P2W_Latex) throw new Error('Bộ chuyển LaTeX chưa tải xong, bạn chờ ít giây rồi thử lại nhé.');
+      window.P2W_Latex.validate(latex);
+    } catch (e) {
+      latexShowError(e.message);
+      if (latexInput) latexInput.focus();
+      return;
+    }
+    latexShowError('');
+
+    // 1) Chèn đúng vị trí con trỏ trong đoạn xem trước.
+    if (lastCaret && lastCaret.el && document.contains(lastCaret.el) &&
+        results[lastCaret.r] && results[lastCaret.r].mode === 'text') {
+      var range = lastCaret.range;
+      range.deleteContents();
+      var span = makeFormulaSpan(latex);
+      range.insertNode(span);
+      var after = document.createTextNode(' ');
+      span.parentNode.insertBefore(after, span.nextSibling);
+      var sel = window.getSelection();
+      if (sel) {
+        var r2 = document.createRange();
+        r2.setStartAfter(after);
+        r2.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r2);
+        lastCaret = { el: lastCaret.el, r: lastCaret.r, range: r2.cloneRange() };
+      }
+      markResultDirty(results[lastCaret.r]);
+      latexShowStatus('Đã chèn công thức vào đúng chỗ con trỏ. Bạn bấm Tải file Word là công thức sửa được nằm trong file.');
+      return;
+    }
+
+    // 2) Đang ở chế độ Giữ nguyên văn thì không chèn vào ảnh được.
+    if (results.length && results[0].mode === 'exact') {
+      latexShowError('Bạn đang ở chế độ Giữ nguyên văn nên chưa chèn công thức vào ảnh được. ' +
+        'Bạn chọn chế độ Chữ sửa được rồi chọn lại file, hoặc bấm "Tải Word chỉ chứa công thức".');
+      return;
+    }
+
+    // 3) Chưa có nội dung: tạo tài liệu mới chỉ chứa công thức.
+    if (!results.length) {
+      results = [{
+        name: 'cong-thuc-latex.docx', mode: 'text', dirty: true,
+        pagesBlocks: [[{
+          type: 'paragraph',
+          lines: [{ text: '', segments: [{ latex: latex }], align: 'center' }]
+        }]]
+      }];
+      renderPreview();
+      renderDownloadList();
+      downloadBtn.disabled = false;
+      downloadBtn.textContent = 'Tải file Word';
+      latexShowStatus('Đã tạo tài liệu mới chứa công thức ở khung xem trước bên dưới. Bạn chèn thêm hoặc bấm Tải file Word nhé.');
+      if (previewSection && previewSection.scrollIntoView) {
+        previewSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    }
+
+    // 4) Có nội dung chữ sửa được: thêm đoạn công thức ở cuối tài liệu.
+    var result = results[results.length - 1];
+    var lastPage = result.pagesBlocks[result.pagesBlocks.length - 1];
+    lastPage.push({
+      type: 'paragraph',
+      lines: [{ text: '', segments: [{ latex: latex }], align: 'center' }]
+    });
+    markResultDirty(result);
+    renderPreview();
+    latexShowStatus('Đã thêm công thức ở cuối tài liệu trong khung xem trước. Muốn chèn giữa đoạn, bạn đặt con trỏ vào đoạn chữ rồi chèn lại nhé.');
+  }
+
+  async function downloadLatexOnly() {
+    var latex = currentLatex();
+    latexShowStatus('');
+    try {
+      if (!window.P2W_Latex) throw new Error('Bộ chuyển LaTeX chưa tải xong, bạn chờ ít giây rồi thử lại nhé.');
+      window.P2W_Latex.validate(latex);
+      if (!window.docx) throw new Error('Thư viện Word chưa tải xong, bạn kiểm tra mạng rồi thử lại nhé.');
+    } catch (e) {
+      latexShowError(e.message);
+      if (latexInput) latexInput.focus();
+      return;
+    }
+    latexShowError('');
+    var blob = await buildDocx([[{
+      type: 'paragraph',
+      lines: [{ text: '', segments: [{ latex: latex }], align: 'center' }]
+    }]]);
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'cong-thuc-latex.docx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    latexShowStatus('Đã tải file Word chỉ chứa công thức. Mở bằng Word, bấm vào công thức là sửa được.');
+  }
+
+  if (latexInput) {
+    latexInput.addEventListener('input', updateLatexPreview);
+    latexInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        insertLatex();
+      }
+    });
+  }
+  document.querySelectorAll('.p2w-latex-chips button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (!latexInput) return;
+      latexInput.value = btn.dataset.latex || '';
+      updateLatexPreview();
+      latexInput.focus();
+    });
+  });
+  if (latexInsertBtn) latexInsertBtn.addEventListener('click', insertLatex);
+  if (latexOnlyBtn) latexOnlyBtn.addEventListener('click', downloadLatexOnly);
+
+  // Nhớ vị trí con trỏ trong đoạn xem trước để chèn đúng chỗ.
+  document.addEventListener('selectionchange', function () {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !previewBody) return;
+    var node = sel.anchorNode;
+    var el = node && node.nodeType === 1 ? node : (node && node.parentElement);
+    var para = el && el.closest ? el.closest('[data-bt="paragraph"]') : null;
+    if (para && previewBody.contains(para)) {
+      lastCaret = {
+        el: para,
+        r: Number(para.dataset.r),
+        range: sel.getRangeAt(0).cloneRange()
+      };
+    }
+  });
+
 })();
